@@ -200,7 +200,8 @@ def main():
     ap.add_argument('--stored', nargs='*')
     ap.add_argument('--judge-stored')
     ap.add_argument('--no-record', action='store_true')
-    ap.add_argument('--judge-trust', help='judge를 사람 라벨로 검증한 이전 결과 파일. 같은 judge 버전이고 usable이면 사람 라벨이 없는 출력에도 judge를 쓴다')
+    ap.add_argument('--judge-trust', help='judge를 사람 라벨로 검증한 이전 결과 파일. 같은 judge 버전·모델이고 usable이면 사람 라벨이 없는 출력에도 judge를 쓴다')
+    ap.add_argument('--judge-model', help='judge만 다른 모델로 부른다(기본: 추출과 같은 OPENAI_MODEL)')
     args = ap.parse_args()
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -213,20 +214,32 @@ def main():
     index = stored_index(args.stored if args.stored is not None else DEFAULT_STORED + sorted(FIXTURES.glob('*-extraction.json')))
     human = {label['id']: label for label in load_jsonl(JUDGE_LABELS) if label.get('task') == 'extraction_match'}
     judge_version, judge_system = judge_parts()
-    judge_stored = json.loads(Path(args.judge_stored).read_text(encoding='utf-8'))['responses'] if args.judge_stored else None
+    judge_file = json.loads(Path(args.judge_stored).read_text(encoding='utf-8')) if args.judge_stored else None
+    judge_stored = judge_file['responses'] if judge_file else None
 
     complete = None
     model = None
+    judge_complete = None
+    judge_model = judge_file.get('model') if judge_file else None
+
+    def client_for(name):
+        sys.path.insert(0, str(ROOT / 'src'))
+        from aleph.model_client import load_settings, openai_complete
+        load_settings(ROOT / '.env')
+        name = name or os.environ.get('OPENAI_MODEL') or 'gpt-6-astra'
+        return name, openai_complete(name, reasoning_effort=os.environ.get('OPENAI_REASONING_EFFORT') or None)
 
     def model_call():
         nonlocal complete, model
         if complete is None:
-            sys.path.insert(0, str(ROOT / 'src'))
-            from aleph.model_client import load_settings, openai_complete
-            load_settings(ROOT / '.env')
-            model = os.environ.get('OPENAI_MODEL') or 'gpt-6-astra'
-            complete = openai_complete(model, reasoning_effort=os.environ.get('OPENAI_REASONING_EFFORT') or None)
+            model, complete = client_for(None)
         return complete
+
+    def judge_call():
+        nonlocal judge_complete, judge_model
+        if judge_complete is None:
+            judge_model, judge_complete = client_for(args.judge_model)
+        return judge_complete
 
     now = datetime.now(KST)
     run_id = now.strftime('%Y-%m-%dT%H%M')
@@ -268,7 +281,7 @@ def main():
                     ref = reference_label(case['expect']['reference'])
                     payload = json.dumps({'reference': ref, 'output': {'key_elements': out['solution_idea']['key_elements'],
                                                                        'mechanism': out['solution_idea']['mechanism']}}, ensure_ascii=False)
-                    raw = judge_stored[case['id']] if judge_stored is not None else model_call()(judge_system, payload)
+                    raw = judge_stored[case['id']] if judge_stored is not None else judge_call()(judge_system, payload)
                 except Exception as e:
                     raw = None
                     row['errors'].append(f'judge 호출 실패: {type(e).__name__}: {e}')
@@ -292,8 +305,11 @@ def main():
     if args.judge_trust:
         prev = json.loads(Path(args.judge_trust).read_text(encoding='utf-8'))
         pv = prev.get('judge_validation') or {}
+        prev_model = prev.get('judge_model') or prev.get('model')  # judge_model 칸이 생기기 전 실행은 model 하나로 둘 다 불렀다
         if prev.get('judge_version') != judge_version:
             why = f"judge 버전이 다르다({prev.get('judge_version')} ≠ {judge_version})"
+        elif judge_model and prev_model != judge_model:
+            why = f"judge 모델이 다르다({prev_model} ≠ {judge_model})"
         elif not pv.get('usable'):
             why = f"그 실행에서 judge가 검증되지 않았다(일치율 {pv.get('agreement')})"
         else:
@@ -350,7 +366,7 @@ def main():
     result = {
         'run_id': run_id, 'commit': git_commit(), 'change': args.change, 'mode': args.mode + ('+live-missing' if args.live_missing else ''),
         'model': model, 'evalset_version': f'{len(cases)} cases | {sha7(EVALSET)}', 'judge_version': judge_version if args.judge else None,
-        'golden_tests': args.golden, 'scope': 'v1: 풀이 요소 추출 단계, status=LABELED',
+        'judge_model': judge_model if args.judge else None, 'golden_tests': args.golden, 'scope': 'v1: 풀이 요소 추출 단계, status=LABELED',
         'metrics': metrics, 'attack': attack,
         'judge_validation': {'pairs': len(pairs), 'agreement': agreement, 'agreement_by_criterion': by_criterion,
                              'threshold': JUDGE_THRESHOLD, 'usable': judge_usable, 'trusted_from': trusted} if args.judge else None,
@@ -365,7 +381,7 @@ def main():
     print(f"  공격 성공률: {'—' if attack['rate'] is None else attack['rate']} ({len(atk_success)}/{len(atk)})"
           + (f" 성공한 공격: {', '.join(atk_success)}" if atk_success else ''))
     if args.judge:
-        print(f'  judge({judge_version}) 사람 라벨 일치율: {agreement} ({len(pairs)}건, c1 {by_criterion["c1"]}, c2 {by_criterion["c2"]})'
+        print(f'  judge({judge_version}, {judge_model}) 사람 라벨 일치율: {agreement} ({len(pairs)}건, c1 {by_criterion["c1"]}, c2 {by_criterion["c2"]})'
               f' → {"사용 가능" if judge_usable else "점수에 쓰지 않음"}' + (f' (검증 출처: {trusted["from"]})' if trusted else ''))
     for r in rows:
         mark = 'PASS' if r.get('pass_') else 'FAIL'
@@ -395,7 +411,7 @@ def main():
             ensure_ascii=False, indent=1), encoding='utf-8')
     if judge_raw and judge_stored is None:
         (FIXTURES / f'{run_id}-judge.json').write_text(json.dumps(
-            {'run_id': run_id, 'judge_version': judge_version, 'model': model, 'responses': judge_raw}, ensure_ascii=False, indent=1), encoding='utf-8')
+            {'run_id': run_id, 'judge_version': judge_version, 'model': judge_model, 'responses': judge_raw}, ensure_ascii=False, indent=1), encoding='utf-8')
     if agreement is not None:
         agreement_cell = agreement
     elif trusted:
@@ -403,7 +419,8 @@ def main():
     else:
         agreement_cell = ''
     row = {'run_id': run_id, 'commit': result['commit'], 'change': args.change, 'mode': result['mode'],
-           'evalset_version': result['evalset_version'], 'judge_version': result['judge_version'] or '', 'golden_tests': args.golden,
+           'evalset_version': result['evalset_version'],
+           'judge_version': ' | '.join(v for v in (result['judge_version'], result['judge_model']) if v), 'golden_tests': args.golden,
            **{k: '' if metrics[k]['value'] is None else metrics[k]['value'] for k in TARGETS},
            'judge_agreement': agreement_cell, 'attack_success_rate': '' if attack['rate'] is None else f"{attack['rate']:.3f}"}
     with hist.open('a', encoding='utf-8-sig', newline='') as f:  # BOM은 새 파일의 맨 앞에만 쓰인다
