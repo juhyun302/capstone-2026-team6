@@ -110,11 +110,16 @@ def _request_of(result: dict) -> dict:
             "curriculum_scope": stored["curriculum_scope"]}
 
 
-def _run(job: _Job, generate, keep) -> None:
-    """generate() returns the pipeline output; keep(output) stores it and returns its result id."""
+def _run(job: _Job, generate, keep, recorder=None) -> None:
+    """generate() returns the pipeline output; keep(output) stores it and returns its result id.
+
+    recorder.finish(output, error, result_id) writes the request's trace line when it ends.
+    """
+    output = failure = None
     try:
         output = generate()
-    except Exception:
+    except Exception as exc:
+        failure = type(exc).__name__
         event = {"stage": "error", "error": {
             "status": "SERVER_ERROR", "error_code": "MODEL_CALL_FAILED", "reason": _SERVER_FAILURE}}
     else:
@@ -125,6 +130,11 @@ def _run(job: _Job, generate, keep) -> None:
             event = {"stage": "error", "error": {
                 "status": output["status"], "error_code": output["error_code"],
                 "reason": output["reason"]}}
+    if recorder is not None:
+        try:
+            recorder.finish(output, failure, event.get("result_id"))
+        except Exception:  # a broken trace must not keep the user's job from finishing
+            pass
     with job.lock:
         job.events.append(event)
     job.done.set()
@@ -154,17 +164,22 @@ def _candidate_of(results: dict, result_id: str, candidate_id: str) -> dict:
 
 
 def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
-               render_figure=None, trace=None) -> FastAPI:
+               render_figure=None, trace=None, request_trace=None) -> FastAPI:
     """render_figure(figure) -> PNG data URL; without it a statement figure stops before review.
 
     trace(complete, job_id) -> Complete records each model call of one job (aleph.trace.traced).
+    request_trace (aleph.trace.RequestTrace) writes one line per job when it ends.
     """
     app = FastAPI(title="Aleph")
     jobs: dict = {}
     results: dict = {}
 
-    def calls(job_id: str, job: _Job) -> Complete:
-        return _reporting(trace(complete, job_id) if trace else complete, job)
+    def calls(job_id: str, job: _Job, recorder=None) -> Complete:
+        model_calls = trace(complete, job_id) if trace else complete
+        return _reporting(recorder.wrap(model_calls) if recorder else model_calls, job)
+
+    def recorder_for(job_id: str, endpoint: str, request: dict):
+        return request_trace.start(job_id, endpoint, request) if request_trace else None
 
     @app.post("/api/requests")
     def create_job(request: dict = Body(...)) -> dict:
@@ -181,9 +196,10 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
         job = _Job(request, [{"stage": "read", "source_statement": source["problem"],
                               "candidates": amount}])
         jobs[job_id] = job
+        recorder = recorder_for(job_id, "requests", {**request, "count": amount})
 
         def generate() -> dict:
-            return generate_linked_questions(request, calls(job_id, job), count=amount,
+            return generate_linked_questions(request, calls(job_id, job, recorder), count=amount,
                                              workers=workers, render_figure=render_figure)
 
         def keep(output: dict) -> str:
@@ -191,7 +207,7 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
             results[record["id"]] = record
             return record["id"]
 
-        threading.Thread(target=_run, args=(job, generate, keep), daemon=True).start()
+        threading.Thread(target=_run, args=(job, generate, keep, recorder), daemon=True).start()
         return {"jobId": job_id}
 
     @app.post("/api/results/{result_id}/more")
@@ -210,9 +226,10 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
                               "candidates": amount, "back_to": result_id},
                              {"stage": "extract", "solution_idea": idea}], "extract")
         jobs[job_id] = job
+        recorder = recorder_for(job_id, "more", {**request, "count": amount})
 
         def generate() -> dict:
-            return generate_more_questions(request, idea, existing, calls(job_id, job),
+            return generate_more_questions(request, idea, existing, calls(job_id, job, recorder),
                                            count=amount, workers=workers,
                                            render_figure=render_figure)
 
@@ -225,7 +242,7 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
                     result["candidates"].append({**_shown(candidate), "id": f"p{number}"})
             return result_id
 
-        threading.Thread(target=_run, args=(job, generate, keep), daemon=True).start()
+        threading.Thread(target=_run, args=(job, generate, keep, recorder), daemon=True).start()
         return {"jobId": job_id}
 
     @app.get("/api/jobs/{job_id}/events")

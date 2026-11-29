@@ -1,11 +1,13 @@
-"""Copy the deployed worker's model calls into logs/trace.jsonl while this runs.
+"""Copy the deployed worker's model calls into logs/calls.jsonl while this runs.
 
     python scripts/tail_trace.py              # stop with Ctrl+C
 
 It runs `wrangler tail` from web/node_modules, so run `npm install` in web/ first, and once
 `npx wrangler login` there with the Cloudflare account that deployed the worker.
 The worker stores nothing: only calls made while this runs reach the file. The lines hold the
-exam text teachers pasted, so logs/ stays out of git.
+exam text teachers pasted, so calls.jsonl stays out of git. The worker sees single model calls,
+not whole requests, so the per-request logs/trace.jsonl comes from the local server
+(scripts/run_server.py).
 """
 
 import argparse
@@ -30,7 +32,7 @@ def main():
     node = shutil.which("node")
     if node is None or not WRANGLER.is_file():
         sys.exit("node와 wrangler가 필요합니다. web/에서 npm install을 먼저 하세요.")
-    log = TraceLog(ROOT / "logs/trace.jsonl")
+    log = TraceLog(ROOT / "logs/calls.jsonl")
     print(f"{args.worker} 워커의 모델 호출을 {log.path.relative_to(ROOT)}에 붙입니다. 멈추려면 Ctrl+C.")
     process = subprocess.Popen([node, str(WRANGLER), "tail", args.worker, "--format", "json"],
                                cwd=ROOT / "web", stdout=subprocess.PIPE, text=True,
