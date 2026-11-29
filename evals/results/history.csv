@@ -7,3 +7,4 @@
 2026-11-29T2208,cc250b0,기준점 1/3,live,49 cases | 06af864,judge_v1 | gpt-6-astra,pytest 335 passed,1.0,1.0,3,0.0,,,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
 2026-11-29T2210,cc250b0,기준점 2/3,live,49 cases | 06af864,judge_v1 | gpt-6-astra,pytest 335 passed,1.0,1.0,3,0.0,,,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
 2026-11-29T2212,cc250b0,기준점 3/3,live,49 cases | 06af864,judge_v1 | gpt-6-astra,pytest 335 passed,1.0,1.0,3,0.0,,,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
+2026-11-29T2215,07cc9b4,R1 | 대상: hal-2027-06-common-10 hal-team-cubic-max-oneline hal-team-arith-seq-oneline | 가설: 추출 프롬프트에 대입·같은 성질 반복은 별개 요소가 아니라는 규칙과 예시를 더하면 지어낸 두 번째 요소가 사라진다,live,49 cases | 06af864,judge_v1 | gpt-6-astra,pytest 335 passed,1.0,0.889,1,0.0,,,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
