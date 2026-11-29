@@ -107,8 +107,8 @@ export function modelComplete(mode: 'key' | 'password', settings: AccessSettings
   return direct(secret, settings.model.trim())
 }
 
-/** Ask the worker whether the password is right, before a job starts. */
-export async function checkPassword(password: string): Promise<void> {
+/** Before a job starts: check the password and today's limit; the worker numbers the request (its trace id). */
+export async function startRequest(password: string): Promise<string | undefined> {
   let response: Response
   try {
     response = await fetch(`${WORKER_PATH}/check`, { method: 'POST', headers: { 'X-Aleph-Password': password.trim() } })
@@ -118,4 +118,7 @@ export async function checkPassword(password: string): Promise<void> {
   if (response.status === 401) throw new ModelCallError('비밀번호가 맞지 않습니다. 비밀번호를 다시 확인해 주세요.', 'auth')
   if (response.status === 429) throw new ModelCallError(DAILY_LIMIT, 'quota')
   if (!response.ok) throw new ModelCallError(`서버가 요청을 처리하지 못했습니다(${response.status}).`, 'other')
+  // a worker without trace ids answers 204; the calls then go untagged
+  const body = (await response.json().catch(() => null)) as { trace_id?: unknown } | null
+  return typeof body?.trace_id === 'string' ? body.trace_id : undefined
 }
