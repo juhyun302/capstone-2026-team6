@@ -93,7 +93,7 @@ python evals/run_evals.py --change "재채점" --mode stored --stored tests/fixt
 모델을 새로 불러 기록하는 실행(기준점·개선 회차와 같은 설정)은 아래와 같습니다. `.env`에 `OPENAI_API_KEY`가 필요하고, 평가원 원문 텍스트 파일(`--source-texts`)은 재배포할 수 없어 저장소 밖에 둡니다(만드는 방법은 [evals/README.md](evals/README.md) 9절).
 
 ```bash
-OPENAI_MODEL=gpt-6.1-sol python evals/run_evals.py --change "<기준점 1/3 또는 R<번호> | 대상: … | 가설: …>" --golden "pytest 335 passed" --mode live --source-texts <원문 JSON> --judge --judge-model gpt-6-astra --judge-trust evals/results/2026-11-12T2001.json
+OPENAI_MODEL=gpt-6.1-sol python evals/run_evals.py --change "<기준점 1/3 또는 R<번호> | 대상: … | 가설: …>" --golden "<통과 수>/<전체 수> passed" --mode live --source-texts <원문 JSON> --judge --judge-model gpt-6-astra --judge-trust evals/results/2026-11-12T2001.json
 ```
 
 > 아래 두 명령은 2026-11-12 실행입니다. 그 뒤 평가 세트에 공격 5건(`atk-`)과 운영 기록에서 옮긴 실패 2건(`hal-team-`)을 더해, 지금 돌리면 이 7건이 "저장 출력이 없다"로 FAIL이 되고 M1·M3·공격 성공률에도 들어갑니다. 괄호 안 결과는 당시 42건 기준이고, 나머지 케이스 줄은 그때와 같습니다.
@@ -322,5 +322,5 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 `기준점 1/3`~`3/3`, `R1 …` 줄. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
 | 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
-| 위협 목록 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 「위협 목록」 (T1~T4와 연결된 공격 케이스) |
+| 위협 목록 / 공격 케이스 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 「위협 목록」(T1~T3, 위협마다 자산·진입점·공격자 목표·대응·공격 케이스 id)과 「공격 케이스와 성공 판정」(6건) |
 | 운영 기록(요청별 추적 기록) | [logs/trace.jsonl](logs/trace.jsonl). 필드는 위 「운영 기록 확인하기」 |
