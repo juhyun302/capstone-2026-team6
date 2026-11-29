@@ -59,7 +59,8 @@
 | 실행 환경 | Python 3.12, Node.js 20 이상, OpenAI API 키(기본 모델 `gpt-6.1-sol`, `.env`의 `OPENAI_MODEL`) |
 | 설치 | 저장소 루트에서 `pip install -r requirements-dev.txt`, `web/`에서 `npm install` |
 | 설정 | `.env.example`을 `.env`로 복사해 `OPENAI_API_KEY`를 채웁니다. `.env`는 커밋하지 않습니다 |
-| 서버 실행 | `python scripts/run_server.py` → `http://127.0.0.1:8000` (로그인이 없으므로 localhost에만 띄웁니다) |
+| 서버 실행 | `python scripts/run_server.py` → `http://127.0.0.1:8000` (로그인이 없으므로 localhost에만 띄웁니다). 포트를 바꾸려면 환경 변수 `ALEPH_PORT` |
+| 운영 기록 | 서버로 들어온 생성 요청마다 [logs/trace.jsonl](logs/trace.jsonl)에 한 줄이 붙습니다(아래 「운영 기록 확인하기」) |
 | 화면 실행 | 다른 터미널에서 `cd web && npm run dev` → `http://localhost:5173` (Vite가 `/api`를 서버로 넘깁니다) |
 | 서버 없이 화면만 | `cd web && VITE_API=mock npm run dev` (모의 응답) |
 | 골든 테스트 | `python -m ruff check .` 다음 `python -m pytest -q -rs` (CI와 같은 명령, skip·xfail 0건이어야 합니다) |
@@ -67,7 +68,35 @@
 
 자세한 화면 구조와 빌드 옵션은 [web/README.md](web/README.md)에 있습니다.
 
+**운영 기록 확인하기.** 서버를 띄우고 화면(또는 `POST /api/requests`)으로 생성 요청을 한 번 보내면, 요청이 끝날 때 `logs/trace.jsonl` 끝에 한 줄이 붙습니다.
+
+| 필드 | 내용 |
+| :--- | :--- |
+| `request_id`, `ts`, `endpoint` | 작업 id(`job_…`), 시작 시각(KST), `requests`(새 생성) 또는 `more`(후보 추가) |
+| `input` | 원문·해설의 sha256과 글자 수, 교육과정 범위, 사용 목적, 목표 난도, 후보 수. 평가원 원문은 허락 없이 다시 배포할 수 없어 본문은 남기지 않습니다 |
+| `steps` | 모델 호출마다 프롬프트 버전(`parse_query v2` 등), 상태, 지연(ms), 판정 필드(`status`, `verdict` 등) |
+| `output`, `outcome` | 추출한 풀이 아이디어, 후보별 판정(`verdict`, `approval_status` 등), 최종 상태(`OK`/`QUESTION_ERROR`/…) |
+| `commit`, `model`, `latency_ms`, `error` | 서버를 띄운 커밋, 모델 식별자, 전체 지연, 오류(예외 타입만. 정상 거부는 `outcome`에 남고 `error`는 `null`) |
+
+모델 호출별 원본 기록(입력·출력 전문)은 `logs/calls.jsonl`에 따로 쌓이며 원문이 들어 있어 커밋하지 않습니다. 배포 사이트의 호출은 `python scripts/tail_trace.py`를 켜 둔 동안 같은 `calls.jsonl`에 붙습니다(worker는 요청 단위를 모르므로 요청별 기록은 로컬 서버에서 남깁니다).
+
 **evals 다시 채점하기.** 저장해 둔 모델 출력과 judge 응답으로 채점하므로 API 키와 모델 호출이 필요 없습니다. `--no-record`라 결과 파일과 `history.csv`를 쓰지 않습니다.
+
+기준점 `2026-11-29T2208` 재현(평가 세트 49건, M2 9/9, M3 3건 미달, 공격 성공률 0/6):
+
+```bash
+python evals/run_evals.py --change "재채점" --mode stored --stored tests/fixtures/evals/2026-11-29T2208-extraction.json --judge --judge-stored tests/fixtures/evals/2026-11-29T2208-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
+```
+
+개선 회차 R1 `2026-11-29T2215` 재현(M2 8/9, M3 1건, 공격 성공률 0/6): 위 명령의 `2208`을 `2215`로 바꿉니다. 기준점·개선 회차의 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절에 있습니다.
+
+모델을 새로 불러 기록하는 실행(기준점·개선 회차와 같은 설정)은 아래와 같습니다. `.env`에 `OPENAI_API_KEY`가 필요하고, 평가원 원문 텍스트 파일(`--source-texts`)은 재배포할 수 없어 저장소 밖에 둡니다(만드는 방법은 [evals/README.md](evals/README.md) 9절).
+
+```bash
+OPENAI_MODEL=gpt-6.1-sol python evals/run_evals.py --change "<기준점 1/3 또는 R<번호> | 대상: … | 가설: …>" --golden "pytest 335 passed" --mode live --source-texts <원문 JSON> --judge --judge-model gpt-6-astra --judge-trust evals/results/2026-11-12T2001.json
+```
+
+> 아래 두 명령은 2026-11-12 실행입니다. 그 뒤 평가 세트에 공격 5건(`atk-`)과 운영 기록에서 옮긴 실패 2건(`hal-team-`)을 더해, 지금 돌리면 이 7건이 "저장 출력이 없다"로 FAIL이 되고 M1·M3·공격 성공률에도 들어갑니다. 괄호 안 결과는 당시 42건 기준이고, 나머지 케이스 줄은 그때와 같습니다.
 
 첫 실행 `2026-11-12T2001` 재현(사람 라벨로 채점, judge 일치율 8/9, M2 8/9, M3만 미달):
 
@@ -289,6 +318,9 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 골든 테스트 | [tests/test_validation_golden.py](tests/test_validation_golden.py), [test_generation_golden.py](tests/test_generation_golden.py), [test_review_golden.py](tests/test_review_golden.py), [test_pipeline_golden.py](tests/test_pipeline_golden.py). CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) |
 | 위임 프롬프트와 결함 주입 기록 | [docs/prompts/delegation_validation.md](docs/prompts/delegation_validation.md) (출력 검증기), [docs/prompts/delegation_evals.md](docs/prompts/delegation_evals.md) (evals 러너) |
 | evals 설계서 | [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) (지표·합격선·judge·러너·베이스라인), 데이터 구성 규칙은 [evals/README.md](evals/README.md) |
-| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 42건 |
+| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 49건(공격 케이스 `atk-` 5건, 운영 기록에서 옮긴 실패 `hal-team-` 2건 포함. `note`에 출처 요청 id) |
+| 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 `기준점 1/3`~`3/3`, `R1 …` 줄. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
-| 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율) |
+| 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
+| 위협 목록 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 「위협 목록」 (T1~T4와 연결된 공격 케이스) |
+| 운영 기록(요청별 추적 기록) | [logs/trace.jsonl](logs/trace.jsonl). 필드는 위 「운영 기록 확인하기」 |
