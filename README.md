@@ -69,6 +69,8 @@
 
 **evals 다시 채점하기.** 저장해 둔 모델 출력과 judge 응답으로 채점하므로 API 키와 모델 호출이 필요 없습니다. `--no-record`라 결과 파일과 `history.csv`를 쓰지 않습니다.
 
+> 2026-11-29에 공격 케이스 5건(`atk-`)을 더했습니다. 아래 두 명령의 저장 출력은 그 전 실행이라 이 5건이 "저장 출력이 없다"로 FAIL이 되고, M1(13/18)과 공격 성공률(5/6)에도 들어갑니다. 괄호 안 결과는 당시 42건 기준이고, 나머지 케이스 줄은 그때와 같습니다.
+
 첫 실행 `2026-11-12T2001` 재현(사람 라벨로 채점, judge 일치율 8/9, M2 8/9, M3만 미달):
 
 ```bash
@@ -289,6 +291,7 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 골든 테스트 | [tests/test_validation_golden.py](tests/test_validation_golden.py), [test_generation_golden.py](tests/test_generation_golden.py), [test_review_golden.py](tests/test_review_golden.py), [test_pipeline_golden.py](tests/test_pipeline_golden.py). CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) |
 | 위임 프롬프트와 결함 주입 기록 | [docs/prompts/delegation_validation.md](docs/prompts/delegation_validation.md) (출력 검증기), [docs/prompts/delegation_evals.md](docs/prompts/delegation_evals.md) (evals 러너) |
 | evals 설계서 | [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) (지표·합격선·judge·러너·베이스라인), 데이터 구성 규칙은 [evals/README.md](evals/README.md) |
-| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 42건 |
+| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 47건(공격 케이스 `atk-` 5건 포함) |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
-| 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율) |
+| 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
+| 위협 목록 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 「위협 목록」 (T1~T4와 연결된 공격 케이스) |
