@@ -3,4 +3,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .tmp/
+# 모델 호출별 기록(logs/calls.jsonl)은 원문·해설 본문이 들어 있어 올리지 않는다.
+# 요청별 운영 기록(logs/trace.jsonl)은 본문 대신 해시만 두므로 커밋한다(강의 90 지침).
+logs/*
+!logs/trace.jsonl
 *.py[cod]
+.env
