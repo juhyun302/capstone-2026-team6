@@ -4,10 +4,11 @@
 
 It runs `wrangler tail` from web/node_modules, so run `npm install` in web/ first, and once
 `npx wrangler login` there with the Cloudflare account that deployed the worker.
-The worker stores nothing: only calls made while this runs reach the file. The lines hold the
-exam text teachers pasted, so calls.jsonl stays out of git. The worker sees single model calls,
-not whole requests, so the per-request logs/trace.jsonl comes from the local server
-(scripts/run_server.py).
+Only calls made while this runs reach the file. The lines hold the exam text teachers pasted, so
+calls.jsonl stays out of git. The worker itself commits each model call without those texts
+(their sha256 and length; schema aleph.call.v1) to logs/worker/ on the records branch
+(web/worker/traceOutbox.ts). The worker sees single model calls, not whole requests, so the
+per-request logs/trace.jsonl comes from the local server (scripts/run_server.py).
 """
 
 import argparse

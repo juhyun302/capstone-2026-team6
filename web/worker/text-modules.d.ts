@@ -11,8 +11,12 @@ declare module 'cloudflare:workers' {
       storage: {
         get<T>(key: string): Promise<T | undefined>
         put(key: string, value: unknown): Promise<void>
+        put(entries: Record<string, unknown>): Promise<void>
         delete(key: string): Promise<boolean>
-        list(): Promise<Map<string, unknown>>
+        delete(keys: string[]): Promise<number>
+        list<T = unknown>(options?: { prefix?: string; limit?: number }): Promise<Map<string, T>>
+        getAlarm(): Promise<number | null>
+        setAlarm(time: number): Promise<void>
       }
     }
     protected env: Env

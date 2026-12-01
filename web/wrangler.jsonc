@@ -2,6 +2,7 @@
 // Deploy: npm run deploy. Secrets, set once and never committed:
 //   npx wrangler secret put OPENAI_API_KEY
 //   npx wrangler secret put ACCESS_PASSWORD
+//   npx wrangler secret put GITHUB_TOKEN    (trace records; a token that may write TRACE_REPO's contents)
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "aleph",
@@ -13,7 +14,17 @@
   "assets": { "directory": "./dist-web" },
   "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   // model calls per day (Korean time) for everyone; one request is about 11 calls
-  "vars": { "OPENAI_MODEL": "gpt-6.1-sol", "DAILY_CALL_LIMIT": "450" },
-  "durable_objects": { "bindings": [{ "name": "USAGE", "class_name": "Usage" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Usage"] }]
+  // a line per model call, without the pasted or model text, is committed to logs/worker/ on
+  // TRACE_BRANCH of TRACE_REPO (worker/traceOutbox.ts); TRACE_REPO "off" stops it
+  "vars": {
+    "OPENAI_MODEL": "gpt-6.1-sol", "DAILY_CALL_LIMIT": "450",
+    "TRACE_REPO": "juhyun302/capstone-2026-team6", "TRACE_BRANCH": "chore/w09-trace-records"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "USAGE", "class_name": "Usage" }, { "name": "TRACE", "class_name": "TraceOutbox" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Usage"] },
+    { "tag": "v2", "new_sqlite_classes": ["TraceOutbox"] }
+  ]
 }

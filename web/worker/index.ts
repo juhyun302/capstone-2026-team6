@@ -1,7 +1,9 @@
 // Cloudflare Worker for the web build (npm run deploy). Static files in dist-web are served
 // before this code runs; this code answers only /api/*:
-//   POST /api/check   204 when the X-Aleph-Password header is right and a whole request still
-//                     fits in today's limit; 401 for a wrong password, 429 when the day is used up.
+//   POST /api/check   {trace_id} when the X-Aleph-Password header is right and a whole request
+//                     still fits in today's limit; 401 for a wrong password, 429 when the day is
+//                     used up. The browser calls it once per generation request, so trace_id
+//                     (YYMMDD_HH:MM_NN in Korean time) numbers the day's requests from 01.
 //   POST /api/openai  {prompt, input, images?}: runs one of Aleph's five prompts on OpenAI with the
 //                     server's key and model. images (at most two PNG data URLs) are the figure
 //                     pictures the blind solver and the reviewer look at; other prompts take none.
@@ -10,13 +12,21 @@
 // The key never reaches the browser, and the password only unlocks these five prompts.
 // DAILY_CALL_LIMIT caps model calls per day (Korean time) for everyone together, counted
 // in one Durable Object, so a password made public in the README has a bounded cost.
-// Secrets (npx wrangler secret put NAME): OPENAI_API_KEY, ACCESS_PASSWORD.
+// Secrets (npx wrangler secret put NAME): OPENAI_API_KEY, ACCESS_PASSWORD, and GITHUB_TOKEN for
+// the trace records (optional).
 // Each /api/openai request prints one trace line (schema aleph.trace.v1, the same as the local
-// server's) with console.log; scripts/tail_trace.py copies them from `wrangler tail` into
-// logs/trace.jsonl. The worker stores none of them.
+// server's, with the pasted text and the reply) with console.log, which scripts/tail_trace.py
+// copies into the git-ignored logs/calls.jsonl.
+// Each model call also hands the TraceOutbox (traceOutbox.ts) a line without those texts (schema
+// aleph.call.v1: their sha256 and length, and the reply's codes and flags), which it commits to
+// logs/worker/YYYY-MM-DD.jsonl on the public records branch within a few minutes, when the
+// GITHUB_TOKEN secret is set. Refused requests are only printed: anyone can send them, so they
+// could fill the storage; model calls are bounded by DAILY_CALL_LIMIT.
 
 import { DurableObject } from 'cloudflare:workers'
 import { IMAGE_PROMPTS, imagesOk, MAX_IMAGES, modelInput, outputText, PROMPT_NAMES, promptOf, type PromptName, type ResponseBody } from '../src/api/promptText'
+import { outboxOn, type OutboxEnv, type OutboxStub } from './traceOutbox'
+export { TraceOutbox } from './traceOutbox'
 import parseQueryMd from '../../src/aleph/prompts/parse_query.md'
 import designMd from '../../src/aleph/prompts/design_candidates.md'
 import generateMd from '../../src/aleph/prompts/generate_candidate.md'
@@ -26,9 +36,11 @@ import reviewMd from '../../src/aleph/prompts/review_candidate.md'
 interface UsageStub {
   take(day: string, limit: number): Promise<boolean>
   used(day: string): Promise<number>
+  nextRequest(day: string): Promise<number>
 }
-interface Env {
+interface Env extends OutboxEnv {
   USAGE: { idFromName(name: string): unknown; get(id: unknown): UsageStub }
+  TRACE: { idFromName(name: string): unknown; get(id: unknown): OutboxStub }
   DAILY_CALL_LIMIT?: string
   OPENAI_API_KEY?: string
   ACCESS_PASSWORD?: string
@@ -59,7 +71,7 @@ export class Usage extends DurableObject {
   async take(day: string, limit: number): Promise<boolean> {
     const used = (await this.ctx.storage.get<number>(day)) ?? 0
     if (used >= limit) return false
-    if (used === 0) for (const key of (await this.ctx.storage.list()).keys()) if (key !== day) await this.ctx.storage.delete(key)
+    if (used === 0) await this.forgetBefore(day)
     await this.ctx.storage.put(day, used + 1)
     return true
   }
@@ -67,9 +79,29 @@ export class Usage extends DurableObject {
   async used(day: string): Promise<number> {
     return (await this.ctx.storage.get<number>(day)) ?? 0
   }
+
+  /** The day's generation requests, numbered from 1. */
+  async nextRequest(day: string): Promise<number> {
+    const key = `${day}/requests`
+    const number = ((await this.ctx.storage.get<number>(key)) ?? 0) + 1
+    if (number === 1) await this.forgetBefore(day)
+    await this.ctx.storage.put(key, number)
+    return number
+  }
+
+  /** Only today's counters are kept; their keys start with the day. */
+  private async forgetBefore(day: string) {
+    for (const key of (await this.ctx.storage.list()).keys()) if (!key.startsWith(day)) await this.ctx.storage.delete(key)
+  }
 }
 
-const today = () => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+const koreanTime = (at = Date.now()) => new Date(at + 9 * 3_600_000).toISOString()
+const today = () => koreanTime().slice(0, 10)
+/** YYMMDD_HH:MM_NN in Korean time: the day, the minute the request started and its number that day. */
+const newTraceId = (number: number) => {
+  const at = koreanTime()
+  return `${at.slice(2, 4)}${at.slice(5, 7)}${at.slice(8, 10)}_${at.slice(11, 16)}_${String(number).padStart(2, '0')}`
+}
 const usage = (env: Env) => env.USAGE.get(env.USAGE.idFromName('site'))
 const dailyLimit = (env: Env) => Number(env.DAILY_CALL_LIMIT) || 450
 const LIMIT_REACHED = { error: 'daily_limit' }
@@ -91,8 +123,8 @@ async function passwordOk(request: Request, env: Env) {
 }
 
 const TRACE_SCHEMA = 'aleph.trace.v1'
-/** The browser's job id (X-Aleph-Trace); anything else is dropped rather than logged. */
-const TRACE_ID = /^[a-z]{1,8}_[a-z0-9]{1,32}$/
+/** The trace id /api/check gave the browser (X-Aleph-Trace); anything else is dropped rather than logged. */
+const TRACE_ID = /^\d{6}_\d{2}:\d{2}_\d{2,4}$/
 
 interface Traced {
   prompt?: PromptName | null
@@ -105,14 +137,83 @@ interface Traced {
   usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number } | null
 }
 
-/** Print one line of logs/trace.jsonl. It never holds the key or the password. */
-function trace(request: Request, started: number, fields: Traced) {
+/** The line the records branch gets: the repository is public, so it has no pasted or model text. */
+const CALL_SCHEMA = 'aleph.call.v1'
+const PROMPT_VERSION = /\|\s*`prompt_version`\s*\|\s*(\d+)\s*\|/
+/** 'name vN' from each prompt file's prompt_version row, as in the local server's request lines. */
+const PROMPT_VERSIONS = Object.fromEntries(
+  Object.entries({ parse_query: parseQueryMd, design_candidates: designMd, generate_candidate: generateMd, solve_candidate: solveMd, review_candidate: reviewMd })
+    .map(([name, md]) => { const found = PROMPT_VERSION.exec(md); return [name, found ? `${name} v${found[1]}` : name] }),
+) as Record<PromptName, string>
+/**
+ * The reply fields a public line keeps: codes and flags only. The local server's request lines
+ * also keep concept, key_elements and answer, but those are sentences the model wrote from the
+ * pasted solution, so they stay out of here.
+ */
+const RESULT_KEYS = ['status', 'error_code', 'verdict', 'approval_status', 'validity_issue', 'curriculum_issue', 'transferable']
+const CODE = /^[A-Za-z0-9_.-]{1,40}$/
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Length in characters (code points), as Python's len counts it. */
+const chars = (text: string) => Array.from(text).length
+
+/** The result fields of a model reply, found up to three levels down; the first one found wins. */
+function picked(value: unknown, depth = 0, found: Record<string, unknown> = {}) {
+  if (!isRecord(value) || depth >= 3) return found
+  for (const [key, item] of Object.entries(value)) {
+    if (RESULT_KEYS.includes(key) && !isRecord(item)) {
+      const code = item === null || typeof item === 'boolean' || (typeof item === 'string' && CODE.test(item))
+      if (code && !(key in found)) found[key] = item
+    } else if (isRecord(item)) {
+      picked(item, depth + 1, found)
+    }
+  }
+  return found
+}
+
+function stepResult(output: string | null | undefined) {
+  if (!output) return { chars: 0 }
+  try {
+    return { chars: chars(output), ...picked(JSON.parse(output)) }
+  } catch {
+    return { chars: chars(output), json: false }
+  }
+}
+
+async function textSummary(text: string | null | undefined) {
+  if (!text) return { sha256: null, chars: 0 }
+  const hex = Array.from(await sha256(text), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return { sha256: hex, chars: chars(text) }
+}
+
+/**
+ * Print one trace line (with the texts, for `wrangler tail`) and, for a model call, hand the
+ * outbox a line without them for GitHub. Neither holds the key or the password. The promise ends
+ * when the outbox has the line.
+ */
+async function trace(request: Request, env: Env, started: number, fields: Traced): Promise<void> {
   const id = request.headers.get('x-aleph-trace') ?? ''
+  const traceId = TRACE_ID.test(id) ? id : null
+  const ts = new Date(started).toISOString()
+  const ms = Date.now() - started
   console.log(JSON.stringify({
-    schema: TRACE_SCHEMA, ts: new Date(started).toISOString(), source: 'worker', trace_id: TRACE_ID.test(id) ? id : null,
+    schema: TRACE_SCHEMA, ts, source: 'worker', trace_id: traceId,
     prompt: fields.prompt ?? null, model: fields.model ?? null, status: fields.status, error: fields.error ?? null,
-    ms: Date.now() - started, input: fields.input ?? null, images: fields.images ?? 0, output: fields.output ?? null, usage: fields.usage ?? null,
+    ms, input: fields.input ?? null, images: fields.images ?? 0, output: fields.output ?? null, usage: fields.usage ?? null,
   }))
+  if (fields.status === 'rejected' || !outboxOn(env)) return
+  try {
+    const text = JSON.stringify({
+      schema: CALL_SCHEMA, ts, source: 'worker', trace_id: traceId,
+      prompt: fields.prompt ? PROMPT_VERSIONS[fields.prompt] : null, model: fields.model ?? null,
+      status: fields.status, error: fields.error ?? null, latency_ms: ms,
+      input: await textSummary(fields.input), images: fields.images ?? 0,
+      result: fields.status === 'error' ? null : stepResult(fields.output), usage: fields.usage ?? null,
+    })
+    await env.TRACE.get(env.TRACE.idFromName('site')).add(koreanTime(started).slice(0, 10), text)
+  } catch {
+    console.log(JSON.stringify({ schema: 'aleph.trace.outbox', status: 'lost', error: 'outbox_unreachable', trace_id: traceId }))
+  }
 }
 
 /** What the trace keeps of OpenAI's reply. Only the error code: OpenAI's error message can quote part of the key. */
@@ -128,7 +229,7 @@ function replyFields(reply: { status: number; body: unknown }): Traced {
 }
 
 /** Send heartbeats until OpenAI answers, then OpenAI's status and body; `done` sees the same reply. */
-function relay(upstream: Promise<Response>, ctx: Context, done: (reply: { status: number; body: unknown }) => void) {
+function relay(upstream: Promise<Response>, ctx: Context, done: (reply: { status: number; body: unknown }) => Promise<void>) {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
   const writer = writable.getWriter()
   const encoder = new TextEncoder()
@@ -152,7 +253,7 @@ function relay(upstream: Promise<Response>, ctx: Context, done: (reply: { status
     }
     await writer.write(encoder.encode(JSON.stringify(reply))).catch(() => {})
     await writer.close().catch(() => {})
-    done(reply)
+    await done(reply)
   })()
   ctx.waitUntil(work)
   // Compression buffers small writes, which would hold the heartbeats back until the end.
@@ -170,7 +271,7 @@ export default {
     if (!env.OPENAI_API_KEY || !env.ACCESS_PASSWORD) return json(503, { error: 'server secrets are not set' })
     // a refused model call is traced too, without its input: a run of them is what an attack looks like
     const refuse = (status: number, body: unknown, error: string, prompt: PromptName | null = null) => {
-      if (pathname === '/api/openai') trace(request, started, { prompt, status: 'rejected', error })
+      if (pathname === '/api/openai') void trace(request, env, started, { prompt, status: 'rejected', error })
       return json(status, body)
     }
     if (!(await passwordOk(request, env))) {
@@ -179,7 +280,8 @@ export default {
     }
     if (pathname === '/api/check') {
       const left = dailyLimit(env) - (await usage(env).used(today()))
-      return left >= CALLS_PER_REQUEST ? new Response(null, { status: 204 }) : json(429, LIMIT_REACHED)
+      if (left < CALLS_PER_REQUEST) return json(429, LIMIT_REACHED)
+      return json(200, { trace_id: newTraceId(await usage(env).nextRequest(today())) })
     }
 
     let payload: { prompt?: unknown; input?: unknown; images?: unknown }
@@ -212,7 +314,7 @@ export default {
     })
     return relay(upstream, ctx, (reply) => {
       const fields = replyFields(reply)
-      trace(request, started, { prompt, input, images: pictures?.length ?? 0, ...fields, model: fields.model ?? model })
+      return trace(request, env, started, { prompt, input, images: pictures?.length ?? 0, ...fields, model: fields.model ?? model })
     })
   },
 }

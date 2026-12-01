@@ -3,7 +3,7 @@
 
 import { accessMode, getSettings } from '../settings'
 import type { CallKind, GenerationRequest, GenerationResult, JobEvent, JobStage, QuestionError, ReviewResult, SourcePart, Verdict } from '../types'
-import { ModelCallError, checkPassword, modelComplete } from './openai'
+import { ModelCallError, modelComplete, startRequest } from './openai'
 import { PROMPTS } from './rules'
 import { checkGenerationRequest, generateLinkedQuestions, generateMoreQuestions, type CandidateOutcome, type Complete, type LinkedQuestions, type RenderFigure } from './pipeline'
 
@@ -121,7 +121,7 @@ export async function createJob(req: GenerationRequest): Promise<{ jobId: string
     throw new Error(String(error).includes('image') ? '이미지 입력은 아직 지원하지 않습니다. 수식·텍스트로 넣어 주세요.' : '원문, 해설, 교육과정 범위를 모두 넣어 주세요.')
   }
   const jobId = id('job')
-  const complete = await connect(jobId)
+  const complete = await connect()
   const events: JobEvent[] = [{ stage: 'read', at: Date.now(), source_statement: request.source_question.problem.text, candidates: req.count }]
   return start(jobId, events, 'read', complete, (reported) => generateLinkedQuestions(request, reported, { count: req.count, render: renderForModel }), (output) => {
     const result = record(req, output)
@@ -135,7 +135,7 @@ export async function createMoreJob(resultId: string, count: number): Promise<{ 
   const result = results[resultId]
   if (!result) throw new Error('이 검토 결과를 찾을 수 없습니다. 원문을 다시 올려 주세요.')
   const jobId = id('job')
-  const complete = await connect(jobId)
+  const complete = await connect()
   const { source, intended_use, target_level, curriculum_scope } = result.request
   const request = { intended_use, target_level, curriculum_scope, source_question: { problem: { text: source.statement }, explanation: { text: source.solution } } }
   const idea = result.solution_idea
@@ -158,12 +158,12 @@ export async function createMoreJob(resultId: string, count: number): Promise<{ 
   })
 }
 
-/** The job id goes to the worker with each call, so its trace lines of one job share a trace_id. */
-async function connect(jobId: string): Promise<Complete> {
+/** The worker numbers each request; that trace id goes with every call, so one job's trace lines share it. */
+async function connect(): Promise<Complete> {
   const settings = getSettings()
   // a wrong password should stop here, with the form still filled in
-  if (accessMode === 'password') await checkPassword(settings.secret)
-  return modelComplete(accessMode, settings, jobId)
+  const traceId = accessMode === 'password' ? await startRequest(settings.secret) : undefined
+  return modelComplete(accessMode, settings, traceId)
 }
 
 /** Run the pipeline in the background; `keep` stores a good output and returns its result id. */
