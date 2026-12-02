@@ -313,7 +313,6 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 
 | 산출물 | 위치 |
 | :--- | :--- |
-| 교수님 작성지침·제공 예시 원본 | [docs/guides/README.md](docs/guides/README.md) (강의 02~07·90 작성지침, 강의 03 파싱 프롬프트·스키마 예시, 원본 보관 현황) |
 | 제품 스펙과 수용 기준(MVP 포함 AC 표시) | [docs/SPEC.md](docs/SPEC.md) 6절 |
 | 골든 케이스 | [tests/harness/golden_cases.yaml](tests/harness/golden_cases.yaml) (검증기 33건), [generation_cases.yaml](tests/harness/generation_cases.yaml) 11건, [review_cases.yaml](tests/harness/review_cases.yaml) 15건, [pipeline_cases.yaml](tests/harness/pipeline_cases.yaml) 10건 |
 | 골든 테스트 | [tests/test_validation_golden.py](tests/test_validation_golden.py), [test_generation_golden.py](tests/test_generation_golden.py), [test_review_golden.py](tests/test_review_golden.py), [test_pipeline_golden.py](tests/test_pipeline_golden.py). CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) |
