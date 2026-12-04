@@ -60,6 +60,7 @@
 | 설치 | 저장소 루트에서 `pip install -r requirements-dev.txt`, `web/`에서 `npm install` |
 | 설정 | `.env.example`을 `.env`로 복사해 `OPENAI_API_KEY`를 채웁니다. `.env`는 커밋하지 않습니다 |
 | 서버 실행 | `python scripts/run_server.py` → `http://127.0.0.1:8000` (로그인이 없으므로 localhost에만 띄웁니다). 포트를 바꾸려면 환경 변수 `ALEPH_PORT` |
+| 기출 예시 검색(선택, 팀원만) | 검수한 기출 자료가 있는 팀원만 씁니다. `.env`에 `ALEPH_EXAM_JSONL`(원본)과 `ALEPH_RAG_QUESTION_INDEX`·`ALEPH_RAG_SOLUTION_INDEX`(색인)를 저장소 밖 경로로 적고 `python scripts/build_rag_index.py exam_questions`(해설 색인은 `exam_solutions`)로 색인을 만든 뒤 `python scripts/run_server.py --rag questions`(또는 `solutions`). 기본은 끔입니다([ARCHITECTURE 4절](docs/ARCHITECTURE.md#4-rag--기출-예시-검색-로컬-서버까지-구현)) |
 | 운영 기록 | 서버로 들어온 생성 요청마다 [logs/trace.jsonl](logs/trace.jsonl)에 한 줄이 붙습니다(아래 「운영 기록 확인하기」) |
 | 화면 실행 | 다른 터미널에서 `cd web && npm run dev` → `http://localhost:5173` (Vite가 `/api`를 서버로 넘깁니다) |
 | 서버 없이 화면만 | `cd web && VITE_API=mock npm run dev` (모의 응답) |
@@ -329,5 +330,7 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 `기준점 1/3`~`3/3`, `R1 …` 줄. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
 | 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
+| 아키텍처 설계서 / RAG 설정 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 1~9절(데이터 흐름, 구성 요소, 도구 표, RAG, 오케스트레이션, 실패 처리, 가드레일, 관측, 비범위. 팀 검토 전) / [config/rag.yaml](config/rag.yaml) |
+| 도구 코드 / 계약 테스트 / 검색 케이스 | [src/aleph/tools/](src/aleph/tools/) / [tests/test_tools.py](tests/test_tools.py) / [scripts/check_rag_index.py](scripts/check_rag_index.py) (결과는 ARCHITECTURE 4절) |
 | 위협 목록 / 공격 케이스 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 「위협 목록」(T1~T3, 위협마다 자산·진입점·공격자 목표·대응·공격 케이스 id)과 「공격 케이스와 성공 판정」(6건) |
 | 운영 기록(요청별 추적 기록) | [logs/trace.jsonl](logs/trace.jsonl). 필드는 위 「운영 기록 확인하기」 |

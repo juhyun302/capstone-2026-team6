@@ -3,7 +3,8 @@
 import os
 from pathlib import Path
 
-_SETTINGS = {"OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_REASONING_EFFORT"}
+_SETTINGS = {"OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_REASONING_EFFORT", "ALEPH_EXAM_JSONL",
+             "ALEPH_RAG_QUESTION_INDEX", "ALEPH_RAG_SOLUTION_INDEX"}
 _MAX_OUTPUT_TOKENS = 24000
 
 
@@ -48,3 +49,17 @@ def openai_complete(model: str, *, reasoning_effort: str | None = None, client=N
         return response.output_text
 
     return complete
+
+
+def openai_embed(model: str, dim: int, *, client=None):
+    """Return an Embed function: texts -> vectors of length dim, in the same order (RAG)."""
+    if client is None:
+        from openai import OpenAI
+
+        client = OpenAI(timeout=120, max_retries=2)
+
+    def embed(texts: list) -> list:
+        response = client.embeddings.create(model=model, input=list(texts), dimensions=dim)
+        return [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
+
+    return embed

@@ -20,9 +20,9 @@ from aleph.pipeline import (
     generate_linked_questions,
     generate_more_questions,
 )
+from aleph.tools import ReviewRefused, record_human_review, undo_human_review
 from aleph.validation import validate_solution_idea
 
-_VERDICTS = {"USE", "REVISE", "HOLD", "REJECT"}
 _STAGES = ["read", "extract", "validate", "generate", "review"]
 _POLL_SECONDS = 0.2
 _SERVER_FAILURE = "모델 호출에 실패했습니다. 잠시 뒤 다시 시도해 주세요."
@@ -94,6 +94,7 @@ def _result_record(job: _Job, output: dict) -> dict:
         },
         "solution_idea": output["solution_idea"],
         "candidates": [_shown(c) for c in output["candidates"] if c["review_result"]],
+        **({"references": output["references"]} if "references" in output else {}),
     }
 
 
@@ -164,11 +165,12 @@ def _candidate_of(results: dict, result_id: str, candidate_id: str) -> dict:
 
 
 def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
-               render_figure=None, trace=None, request_trace=None) -> FastAPI:
+               render_figure=None, trace=None, request_trace=None, search=None) -> FastAPI:
     """render_figure(figure) -> PNG data URL; without it a statement figure stops before review.
 
     trace(complete, job_id) -> Complete records each model call of one job (aleph.trace.traced).
     request_trace (aleph.trace.RequestTrace) writes one line per job when it ends.
+    search(request, idea) is the search_reference_questions tool bound to an index (RAG).
     """
     app = FastAPI(title="Aleph")
     jobs: dict = {}
@@ -200,7 +202,8 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
 
         def generate() -> dict:
             return generate_linked_questions(request, calls(job_id, job, recorder), count=amount,
-                                             workers=workers, render_figure=render_figure)
+                                             workers=workers, render_figure=render_figure,
+                                             search=search)
 
         def keep(output: dict) -> str:
             record = _result_record(job, output)
@@ -231,7 +234,7 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
         def generate() -> dict:
             return generate_more_questions(request, idea, existing, calls(job_id, job, recorder),
                                            count=amount, workers=workers,
-                                           render_figure=render_figure)
+                                           render_figure=render_figure, search=search)
 
         def keep(output: dict) -> str:
             # a candidate can be dropped in review, so the next id comes from the largest one
@@ -259,27 +262,22 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
         return results[result_id]
 
     @app.post("/api/results/{result_id}/candidates/{candidate_id}/review")
-    def record_human_review(result_id: str, candidate_id: str,
-                            decision: dict = Body(...)) -> dict:
-        """The only path to APPROVED; the AI's verdict stays in ai_review_result."""
+    def record_review(result_id: str, candidate_id: str, body: dict = Body(...)) -> dict:
+        """The person at the screen is the reviewer; the AI's verdict stays in ai_review_result."""
         candidate = _candidate_of(results, result_id, candidate_id)
-        verdict, reason = decision.get("verdict"), decision.get("reason")
-        if verdict not in _VERDICTS or not isinstance(reason, str) or not reason.strip():
-            raise HTTPException(422, "판정과 이유를 넣어 주세요.")
-        ai_review = candidate["ai_review_result"]
-        if verdict == "USE" and (ai_review["validity_issue"] or ai_review["curriculum_issue"]):
-            raise HTTPException(409, "결함이나 교육과정 이탈이 표시된 후보는 사용 승인할 수 없습니다.")
-        candidate["review_result"] = {
-            **ai_review, "verdict": verdict, "reason": reason, "reviewer_type": "SELF",
-            "approval_status": "APPROVED" if verdict == "USE" else "PROVISIONAL",
-        }
-        return candidate["review_result"]
+        decision = {"candidate_id": candidate_id, "reviewer_type": "SELF",
+                    "verdict": body.get("verdict"), "reason": body.get("reason")}
+        try:
+            return record_human_review(candidate, decision)
+        except ReviewRefused as refused:
+            raise HTTPException(409 if refused.code == "FLAGGED" else 422, refused.message)
 
     @app.delete("/api/results/{result_id}/candidates/{candidate_id}/review")
-    def undo_human_review(result_id: str, candidate_id: str) -> dict:
+    def undo_review(result_id: str, candidate_id: str) -> dict:
         """Cancel a person's decision; the candidate is back to the AI's provisional verdict."""
-        candidate = _candidate_of(results, result_id, candidate_id)
-        candidate["review_result"] = candidate["ai_review_result"]
-        return candidate["review_result"]
+        try:
+            return undo_human_review(_candidate_of(results, result_id, candidate_id))
+        except ReviewRefused as refused:
+            raise HTTPException(422, refused.message)
 
     return app

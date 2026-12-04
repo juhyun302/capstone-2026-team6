@@ -81,6 +81,12 @@ def validate_review_output(raw_output: str, *, blind_clean: bool,
     return {"status": "OK", "error_code": None, "reason": None, "review_output": review}
 
 
+def human_review_result(ai_review: dict, *, verdict: str, reason: str, reviewer_type: str) -> dict:
+    """A person's ReviewResult over the AI's: only a person's USE is APPROVED (AC7)."""
+    return {**ai_review, "verdict": verdict, "reason": reason, "reviewer_type": reviewer_type,
+            "approval_status": "APPROVED" if verdict == "USE" else "PROVISIONAL"}
+
+
 def _candidate(candidate_question: dict) -> dict:
     if not isinstance(candidate_question, dict):
         raise ValueError("candidate_question is required")

@@ -201,7 +201,8 @@ def request_output(output: dict | None, result_id: str | None) -> dict | None:
     return {"status": output.get("status"), "error_code": output.get("error_code"),
             "reason": output.get("reason"), "result_id": result_id,
             "solution_idea": output.get("solution_idea"),
-            "candidates": [candidate(c) for c in output.get("candidates") or []]}
+            "candidates": [candidate(c) for c in output.get("candidates") or []],
+            **({"references": output["references"]} if "references" in output else {})}
 
 
 class RequestTrace:
