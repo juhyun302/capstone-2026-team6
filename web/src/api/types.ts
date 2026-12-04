@@ -87,7 +87,8 @@ export interface CandidateQuestion {
   /** What the design stage changed from the source and the judgment it added. */
   plan?: { changed_axes: string[]; added_judgment: string }
   /** String similarity to the source and to earlier candidates. */
-  surface_check?: { source_similarity: number; max_sibling_similarity: number; copy_suspected: boolean }
+  /** max_reference_similarity is there only when the local server searched reference questions (RAG). */
+  surface_check?: { source_similarity: number; max_sibling_similarity: number; max_reference_similarity?: number; copy_suspected: boolean }
 }
 
 export interface SourceSummary {
@@ -103,6 +104,15 @@ export interface GenerationResult {
   request: Omit<GenerationRequest, 'source_question' | 'count'> & { source: SourceSummary }
   solution_idea: SolutionIdea
   candidates: CandidateQuestion[]
+  /** Local server with RAG on: the reference questions' ids, sources and scores, never their text. */
+  references?: ReferenceRecord
+}
+
+export interface ReferenceRecord {
+  index: 'exam_questions' | 'exam_solutions'
+  /** Why there are no references (search failed, no exam data for the scope, all below min_score). */
+  skipped: string | null
+  items: { id: string; source: string; score: number }[]
 }
 
 export interface QuestionError {
