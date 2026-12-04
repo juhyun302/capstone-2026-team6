@@ -13,12 +13,6 @@ const REASON_BY_VERDICT: Record<Verdict, string> = {
   REJECT: '풀이 의도가 훼손되어 사용하지 않습니다.',
 }
 
-export function approvalSentence(r: ReviewResult) {
-  if (r.reviewer_type === 'AI') return 'AI의 잠정 판정입니다. 최종 승인 전입니다.'
-  if (r.approval_status === 'APPROVED') return '내가 독립적으로 풀어 보고 사용을 승인했습니다.'
-  return '내가 판정했습니다. 승인 전 AI 판정은 기록에 남습니다.'
-}
-
 export function sealNote(r: ReviewResult) {
   return r.reviewer_type === 'AI' ? 'AI 잠정 판정' : r.approval_status === 'APPROVED' ? '강사 승인' : '강사 판정'
 }
@@ -105,7 +99,7 @@ export function SourceDialog({ ref, result }: { ref: RefObject<HTMLDialogElement
         <div className="sheet__idea">
           <h3>풀이 아이디어</h3>
           <p>
-            중심 개념은 <strong>{idea.concept}</strong>이고, 해설에서 확인한 핵심 풀이 요소는 두 가지입니다.
+            중심 개념: <strong>{idea.concept}</strong>
           </p>
           <ol>
             {idea.key_elements?.map((e, i) => (

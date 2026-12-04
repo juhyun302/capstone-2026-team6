@@ -41,8 +41,8 @@ math { font-size: 1.1em; }
 .math-line { display: block; }
 .math-conds { display: block; margin: 12px 0; padding: 10px 14px; border: 1px solid #5b6575; }
 .math-cond { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; }
-figure { margin: 16px 0 0; }
-figure svg { display: block; max-width: 100%; height: auto; }
+figure { margin: 16px 0; }
+figure svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 @media print { main { max-width: none; padding: 0; } section { break-inside: avoid; } }
 `
 

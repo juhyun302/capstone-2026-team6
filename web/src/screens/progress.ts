@@ -39,9 +39,9 @@ export function creep(elapsed: number, expected: number) {
 
 const LABEL: Record<CallKind, string> = {
   extract: '풀이 요소 찾는 중',
-  design: '후보 방향 설계 중 · 가장 오래 걸리는 단계입니다',
+  design: '후보 방향 설계 중',
   generate: '후보 문항 쓰는 중',
-  solve: '후보를 독립적으로 풀어 보는 중',
+  solve: '후보 풀어 보는 중',
   review: '후보 검토 중',
 }
 

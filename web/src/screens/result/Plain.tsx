@@ -7,7 +7,7 @@ import { MathText } from '../../components/Math'
 import { Seal } from '../../components/Seal'
 import { VERDICT_LABEL } from '../../components/Verdict'
 import { ResultBar } from './ResultBar'
-import { approvalSentence, checksSentence, DecideRow, ResultHead, sealNote, SourceDialog, useDecisions } from './shared'
+import { checksSentence, DecideRow, ResultHead, sealNote, SourceDialog, useDecisions } from './shared'
 
 // The plain view: candidates in two columns, solution and reasons folded.
 
@@ -62,7 +62,6 @@ function Candidate({ index, candidate, busy, onDecide, onUndo }: { index: number
         <h2 id={`cand-${candidate.id}`}>후보 {index + 1}</h2>
         <Seal verdict={review.verdict} note={sealNote(review)} provisional={review.reviewer_type === 'AI'} replayKey={`${review.reviewer_type}-${review.verdict}`} className="cand__seal" />
       </div>
-      <p className="cand__verdict-note">{approvalSentence(review)}</p>
       <MathText statement text={candidate.statement} className="sheet__statement" />
       {candidate.statement_figure && <FigureView spec={candidate.statement_figure} name={figureName(index, '문항')} label={`후보 ${index + 1} 문항 그림`} />}
       <div className="cand__tools">
@@ -89,7 +88,8 @@ function Candidate({ index, candidate, busy, onDecide, onUndo }: { index: number
           <div className="cand__review">
             <p className="cand__checks">{checksSentence(review)}</p>
             {candidate.surface_check?.copy_suspected && <p className="cand__checks">원문이나 다른 후보와 문장이 거의 같습니다.</p>}
-            <MathText text={review.reason} className="cand__reason" />
+            {/* a person's decision carries a stock reason; only the AI's own reason says anything */}
+            {review.reviewer_type === 'AI' && <MathText text={review.reason} className="cand__reason" />}
             {review.reviewer_type !== 'AI' && candidate.ai_review_result && (
               <>
                 <h3>AI 잠정 판정: {VERDICT_LABEL[candidate.ai_review_result.verdict]}</h3>

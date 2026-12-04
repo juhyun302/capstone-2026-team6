@@ -341,7 +341,6 @@
 .cand[data-verdict="REVISE"] { --verdict-ink: var(--color-revise); }
 .cand[data-verdict="HOLD"] { --verdict-ink: var(--color-hold); }
 .cand[data-verdict="REJECT"] { --verdict-ink: var(--color-reject); }
-.cand__verdict-note { font-size: var(--text-sm); color: var(--color-muted); }
 .cand__tools { display: flex; gap: var(--space-lg); flex-wrap: wrap; }
 .cand__folds { display: grid; margin-top: calc(var(--space-md) * -1); }
 .cand__folds .disclose__panel { padding-top: var(--space-md); padding-bottom: 0; }
@@ -354,11 +353,11 @@
 .cand__decide { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
 
 /* A figure: black on white paper in both themes, as it will be printed */
-.fig { display: grid; gap: var(--space-2xs); margin: 0; justify-items: start; min-width: 0; }
+.fig { display: grid; gap: var(--space-2xs); margin: 0; justify-items: center; min-width: 0; }
 .fig__paper { max-width: 100%; padding: var(--space-sm); background: #fff; border-radius: var(--radius-sm, 4px); box-shadow: 0 0 0 1px var(--color-rule); overflow-x: auto; }
 .fig__paper svg { display: block; width: var(--fig-w, auto); max-width: 100%; height: auto; }
-.fig--loading { width: min(100%, 320px); aspect-ratio: 4 / 3; background: var(--color-paper-2); border-radius: var(--radius-sm, 4px); }
-.fig__meta { display: flex; align-items: baseline; gap: var(--space-2xs) var(--space-md); flex-wrap: wrap; font-size: var(--text-sm); }
+.fig--loading { width: min(100%, 320px); aspect-ratio: 4 / 3; margin-inline: auto; background: var(--color-paper-2); border-radius: var(--radius-sm, 4px); }
+.fig__meta { display: flex; align-items: baseline; justify-content: center; gap: var(--space-2xs) var(--space-md); flex-wrap: wrap; font-size: var(--text-sm); }
 .fig__check { color: var(--color-muted); }
 .fig__check--warn { color: var(--color-revise); }
 .fig__files { display: inline-flex; gap: var(--space-md); flex-wrap: wrap; }

@@ -27,7 +27,6 @@ export function LandingArt() {
         </div>
         <div className="one__foot">
           <span>Aleph. 아주대학교 캡스톤 디자인 6팀.</span>
-          <span>AI의 검토는 잠정 판정이며 최종 승인은 사람이 합니다.</span>
         </div>
       </section>
     </div>
