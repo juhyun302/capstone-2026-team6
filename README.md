@@ -61,7 +61,7 @@
 | 설정 | `.env.example`을 `.env`로 복사해 `OPENAI_API_KEY`를 채웁니다. `.env`는 커밋하지 않습니다 |
 | 서버 실행 | `python scripts/run_server.py` → `http://127.0.0.1:8000` (로그인이 없으므로 localhost에만 띄웁니다). 포트를 바꾸려면 환경 변수 `ALEPH_PORT` |
 | 기출 예시 검색(선택, 팀원만) | 검수한 기출 자료가 있는 팀원만 씁니다. `.env`에 `ALEPH_EXAM_JSONL`(원본)과 `ALEPH_RAG_QUESTION_INDEX`·`ALEPH_RAG_SOLUTION_INDEX`(색인)를 저장소 밖 경로로 적고 `python scripts/build_rag_index.py exam_questions`(해설 색인은 `exam_solutions`)로 색인을 만든 뒤 `python scripts/run_server.py --rag questions`(또는 `solutions`). 기본은 끔입니다([ARCHITECTURE 4절](docs/ARCHITECTURE.md#4-rag--기출-예시-검색-로컬-서버까지-구현)) |
-| 운영 기록 | 서버로 들어온 생성 요청마다 [logs/trace.jsonl](logs/trace.jsonl)에 한 줄이 붙습니다(아래 「운영 기록 확인하기」) |
+| 운영 기록 | 서버로 들어온 생성 요청과 결과 화면의 판정마다 [logs/trace.jsonl](logs/trace.jsonl)에 한 줄이 붙습니다(아래 「운영 기록 확인하기」) |
 | 화면 실행 | 다른 터미널에서 `cd web && npm run dev` → `http://localhost:5173` (Vite가 `/api`를 서버로 넘깁니다) |
 | 서버 없이 화면만 | `cd web && VITE_API=mock npm run dev` (모의 응답) |
 | 골든 테스트 | `python -m ruff check .` 다음 `python -m pytest -q -rs` (CI와 같은 명령, skip·xfail 0건이어야 합니다) |
@@ -69,13 +69,13 @@
 
 자세한 화면 구조와 빌드 옵션은 [web/README.md](web/README.md)에 있습니다.
 
-**운영 기록 확인하기.** 서버를 띄우고 화면(또는 `POST /api/requests`)으로 생성 요청을 한 번 보내면, 요청이 끝날 때 `logs/trace.jsonl` 끝에 한 줄이 붙습니다.
+**운영 기록 확인하기.** 서버를 띄우고 화면(또는 `POST /api/requests`)으로 생성 요청을 한 번 보내면, 요청이 끝날 때 `logs/trace.jsonl` 끝에 한 줄이 붙습니다. 결과 화면에서 판정하거나 취소해도 한 줄이 붙고, 판정 이유는 글자 수만 남습니다.
 
 | 필드 | 내용 |
 | :--- | :--- |
-| `request_id`, `ts`, `endpoint` | 작업 id(`job_…`), 시작 시각(KST), `requests`(새 생성) 또는 `more`(후보 추가) |
+| `request_id`, `ts`, `endpoint` | 작업 id(`job_…`), 시작 시각(KST), `requests`(새 생성) 또는 `more`(후보 추가). 결과 화면의 판정·취소는 `rev_…`, `review`·`undo_review` |
 | `input` | 원문·해설의 sha256과 글자 수, 교육과정 범위, 사용 목적, 목표 난도, 후보 수. 평가원 원문은 허락 없이 다시 배포할 수 없어 본문은 남기지 않습니다 |
-| `steps` | 모델 호출마다 프롬프트 버전(`parse_query v2` 등), 상태, 지연(ms), 판정 필드(`status`, `verdict` 등) |
+| `steps` | 모델 호출마다 프롬프트 버전(`parse_query v2` 등), 상태, 지연(ms), 판정 필드(`status`, `verdict` 등). 도구 호출은 `tool`(도구 이름), 상태, 지연, 결과(검색은 참고 기출의 id·출처·점수, 판정은 판정·승인 상태)로 남습니다 |
 | `output`, `outcome` | 추출한 풀이 아이디어, 후보별 판정(`verdict`, `approval_status` 등), 최종 상태(`OK`/`QUESTION_ERROR`/…) |
 | `commit`, `model`, `latency_ms`, `error` | 서버를 띄운 커밋, 모델 식별자, 전체 지연, 오류(예외 타입만. 정상 거부는 `outcome`에 남고 `error`는 `null`) |
 

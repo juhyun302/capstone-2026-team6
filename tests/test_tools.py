@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 
+from fastapi.testclient import TestClient
 import pytest
 import yaml
 
@@ -24,7 +25,11 @@ from aleph.tools import (
     search_reference_questions,
     undo_human_review,
 )
-from aleph.trace import request_output
+from aleph.server import create_app
+from aleph.trace import RequestTrace, TraceLog, request_output
+from test_request_trace import KEYS, read
+from test_server import model as server_model
+from test_server import run_job, run_more
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = retrieval.load_config()
@@ -409,3 +414,76 @@ def test_undo_returns_to_the_ai_review():
     assert target["review_result"]["approval_status"] == "PROVISIONAL"
     with pytest.raises(ReviewRefused):
         undo_human_review({"id": "p1", "review_result": None, "ai_review_result": None})
+
+
+# ---------- tool calls in the operations trace (§ 8) ----------
+
+REASON = "판정이유표식 직접 풀어 확인했다."
+
+
+def traced_server(tmp_path, search=None):
+    requests = RequestTrace(TraceLog(tmp_path / "logs/trace.jsonl"), model="test-model",
+                            commit="abc1234")
+    return TestClient(create_app(server_model(), count=1, request_trace=requests, search=search)),         requests.log.path
+
+
+def test_each_search_is_a_step_of_its_request_line_without_exam_text(tmp_path):
+    found = stub_search()
+    client, path = traced_server(tmp_path, search=found)
+    result_id = run_job(client)[-1]["result_id"]
+    run_more(client, result_id, count=1)
+
+    lines = read(path)
+    assert [line["endpoint"] for line in lines] == ["requests", "more"]
+    assert len(found.calls) == 2  # at most one search per request
+    for line in lines:
+        [step] = [step for step in line["steps"] if "tool" in step]
+        assert step["tool"] == "search_reference_questions"
+        assert (step["status"], step["error"]) == ("completed", None)
+        assert step["latency_ms"] >= 0
+        assert step["result"] == {"index": "exam_solutions", "skipped": None, "items": [
+            {"id": "q9", "source": "2024학년도 수능 30번", "score": 0.71}]}
+    text = path.read_text(encoding="utf-8")
+    assert "참고기출" not in text
+
+
+def test_without_search_no_tool_step_is_recorded(tmp_path):
+    client, path = traced_server(tmp_path)
+    run_job(client)
+    [line] = read(path)
+    assert all("tool" not in step for step in line["steps"])
+
+
+def test_each_review_click_is_one_line_kept_or_refused_without_the_reason(tmp_path):
+    client, path = traced_server(tmp_path)
+    result_id = run_job(client)[-1]["result_id"]
+    url = f"/api/results/{result_id}/candidates/p1/review"
+    assert client.post(url, json={"verdict": "USE", "reason": REASON}).status_code == 200
+    assert client.post(url, json={"verdict": "OK", "reason": REASON}).status_code == 422
+    assert client.delete(url).status_code == 200
+
+    request, used, refused, undone = read(path)
+    for line in (used, refused, undone):
+        assert list(line) == KEYS
+        assert line["request_id"].startswith("rev_") and line["model"] is None
+        assert line["commit"] == "abc1234" and line["error"] is None
+        [step] = line["steps"]
+        assert step["latency_ms"] >= 0
+    assert (used["endpoint"], used["outcome"]) == ("review", "RECORDED")
+    assert used["input"] == {"result_id": result_id, "candidate_id": "p1", "reviewer_type": "SELF",
+                             "verdict": "USE", "reason_chars": len(REASON)}
+    assert used["steps"][0] | {"latency_ms": 0} == {
+        "tool": "record_human_review", "status": "completed", "error": None, "latency_ms": 0,
+        "result": {"verdict": "USE", "approval_status": "APPROVED", "reviewer_type": "SELF"}}
+    assert used["output"] == used["steps"][0]["result"]
+
+    assert (refused["outcome"], refused["output"], refused["input"]["verdict"]) == (
+        "BAD_DECISION", None, None)
+    assert refused["steps"][0]["status"] == "refused"
+    assert refused["steps"][0]["error"] == "BAD_DECISION"
+
+    assert (undone["endpoint"], undone["outcome"]) == ("undo_review", "RECORDED")
+    assert undone["steps"][0]["tool"] == "undo_human_review"
+    assert undone["output"]["approval_status"] == "PROVISIONAL"
+    assert undone["output"]["reviewer_type"] == "AI"
+    assert "판정이유표식" not in path.read_text(encoding="utf-8")

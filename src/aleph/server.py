@@ -20,7 +20,9 @@ from aleph.pipeline import (
     generate_linked_questions,
     generate_more_questions,
 )
+from aleph.retrieval import for_record
 from aleph.tools import ReviewRefused, record_human_review, undo_human_review
+from aleph.tools.human_review import VERDICTS
 from aleph.validation import validate_solution_idea
 
 _STAGES = ["read", "extract", "validate", "generate", "review"]
@@ -155,6 +157,11 @@ def _stream(job: _Job):
         time.sleep(_POLL_SECONDS)
 
 
+def _review_fields(review: dict) -> dict:
+    """What the trace keeps of a review result: the verdict fields, not the reason."""
+    return {key: review.get(key) for key in ("verdict", "approval_status", "reviewer_type")}
+
+
 def _candidate_of(results: dict, result_id: str, candidate_id: str) -> dict:
     result = results.get(result_id)
     candidate = next((c for c in (result or {}).get("candidates", [])
@@ -183,6 +190,28 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
     def recorder_for(job_id: str, endpoint: str, request: dict):
         return request_trace.start(job_id, endpoint, request) if request_trace else None
 
+    def searching(recorder):
+        """The search tool, recorded as a step of the request when there is a trace."""
+        if search is None or recorder is None:
+            return search
+        return recorder.wrap_tool("search_reference_questions", search, for_record)
+
+    def review_tool(endpoint: str, tool: str, run, inputs: dict) -> dict:
+        """Run a write tool. With a trace, each click is one line whether it ran or was refused."""
+        if request_trace is None:
+            return run()
+        recorder = request_trace.start_review(f"rev_{uuid.uuid4().hex[:12]}", endpoint, inputs)
+        try:
+            review = recorder.wrap_tool(tool, run, _review_fields)()
+        except ReviewRefused as refused:
+            recorder.write(None, refused.code, None)
+            raise
+        except Exception as exc:
+            recorder.write(None, None, type(exc).__name__)
+            raise
+        recorder.write(_review_fields(review), "RECORDED", None)
+        return review
+
     @app.post("/api/requests")
     def create_job(request: dict = Body(...)) -> dict:
         try:
@@ -203,7 +232,7 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
         def generate() -> dict:
             return generate_linked_questions(request, calls(job_id, job, recorder), count=amount,
                                              workers=workers, render_figure=render_figure,
-                                             search=search)
+                                             search=searching(recorder))
 
         def keep(output: dict) -> str:
             record = _result_record(job, output)
@@ -234,7 +263,8 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
         def generate() -> dict:
             return generate_more_questions(request, idea, existing, calls(job_id, job, recorder),
                                            count=amount, workers=workers,
-                                           render_figure=render_figure, search=search)
+                                           render_figure=render_figure,
+                                           search=searching(recorder))
 
         def keep(output: dict) -> str:
             # a candidate can be dropped in review, so the next id comes from the largest one
@@ -267,16 +297,24 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
         candidate = _candidate_of(results, result_id, candidate_id)
         decision = {"candidate_id": candidate_id, "reviewer_type": "SELF",
                     "verdict": body.get("verdict"), "reason": body.get("reason")}
+        reason = decision["reason"]
+        inputs = {"result_id": result_id, "candidate_id": candidate_id, "reviewer_type": "SELF",
+                  "verdict": decision["verdict"] if decision["verdict"] in VERDICTS else None,
+                  "reason_chars": len(reason) if isinstance(reason, str) else None}
         try:
-            return record_human_review(candidate, decision)
+            return review_tool("review", "record_human_review",
+                               lambda: record_human_review(candidate, decision), inputs)
         except ReviewRefused as refused:
             raise HTTPException(409 if refused.code == "FLAGGED" else 422, refused.message)
 
     @app.delete("/api/results/{result_id}/candidates/{candidate_id}/review")
     def undo_review(result_id: str, candidate_id: str) -> dict:
         """Cancel a person's decision; the candidate is back to the AI's provisional verdict."""
+        candidate = _candidate_of(results, result_id, candidate_id)
         try:
-            return undo_human_review(_candidate_of(results, result_id, candidate_id))
+            return review_tool("undo_review", "undo_human_review",
+                               lambda: undo_human_review(candidate),
+                               {"result_id": result_id, "candidate_id": candidate_id})
         except ReviewRefused as refused:
             raise HTTPException(422, refused.message)
 

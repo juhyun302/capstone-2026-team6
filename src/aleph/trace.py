@@ -6,7 +6,9 @@ scripts/tail_trace.py copies them out of `wrangler tail`. A line holds the exam 
 pasted and the model's whole reply, so calls.jsonl stays out of git.
 
 logs/trace.jsonl: one JSON line per request (`RequestTrace`, lecture 90 guide), committed to git.
-It keeps hashes and lengths of the pasted text instead of the text itself.
+It keeps hashes and lengths of the pasted text instead of the text itself. A generation request's
+steps are its model calls and its search tool call; a person's review click is a request too, with
+the write tool as its only step (docs/ARCHITECTURE.md § 8).
 
 Neither holds the key or the password, and an error is kept only as its type or code, because an
 error message can quote part of the key.
@@ -214,13 +216,20 @@ class RequestTrace:
         self.names = {load_prompt(name): name for name in PROMPT_NAMES}
 
     def start(self, request_id: str, endpoint: str, request: dict) -> "RequestRecorder":
-        return RequestRecorder(self, request_id, endpoint, request)
+        """A generation request; its input is kept as hashes and lengths (request_input)."""
+        return RequestRecorder(self, request_id, endpoint, request_input(request), model=self.model)
+
+    def start_review(self, request_id: str, endpoint: str, input: dict) -> "RequestRecorder":
+        """A person's review click: no model is called, the write tool is its only step.
+        input holds ids, the verdict and the reason's length, never the reason itself."""
+        return RequestRecorder(self, request_id, endpoint, input, model=None)
 
 
 class RequestRecorder:
-    def __init__(self, trace: RequestTrace, request_id: str, endpoint: str, request: dict):
+    def __init__(self, trace: RequestTrace, request_id: str, endpoint: str, input: dict, *,
+                 model: str | None):
         self.trace, self.request_id, self.endpoint = trace, request_id, endpoint
-        self.input = request_input(request)
+        self.input, self.model = input, model
         self.ts = datetime.now(_KST).isoformat(timespec="seconds")
         self.started = time.monotonic()
         self.steps = []
@@ -249,13 +258,44 @@ class RequestRecorder:
 
         return call
 
+    def wrap_tool(self, name: str, tool, summary):
+        """Record each call of a code-called tool (docs/ARCHITECTURE.md § 3) as a step.
+
+        summary(result) is what the step keeps: ids, scores and verdicts, no exam text.
+        A refusal with a code (aleph.tools.ReviewRefused) is kept as status refused and its code.
+        """
+
+        def call(*args, **kwargs):
+            step = {"tool": name}
+            started = time.monotonic()
+            try:
+                result = tool(*args, **kwargs)
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                refused = isinstance(code, str)
+                step.update(status="refused" if refused else "error",
+                            error=code if refused else type(exc).__name__, result=None)
+                raise
+            else:
+                step.update(status="completed", error=None, result=summary(result))
+                return result
+            finally:
+                step["latency_ms"] = round((time.monotonic() - started) * 1000)
+                with self._lock:
+                    self.steps.append(step)
+
+        return call
+
     def finish(self, output: dict | None, error: str | None, result_id: str | None = None) -> None:
+        """The line of a generation request, written when its job ends."""
+        self.write(request_output(output, result_id), output.get("status") if output else None,
+                   error)
+
+    def write(self, output: dict | None, outcome: str | None, error: str | None) -> None:
         with self._lock:
             steps = list(self.steps)
         self.trace.log.write({
             "schema": REQUEST_SCHEMA, "request_id": self.request_id, "ts": self.ts,
-            "endpoint": self.endpoint, "input": self.input, "steps": steps,
-            "output": request_output(output, result_id),
-            "outcome": output.get("status") if output else None,
-            "commit": self.trace.commit, "model": self.trace.model,
+            "endpoint": self.endpoint, "input": self.input, "steps": steps, "output": output,
+            "outcome": outcome, "commit": self.trace.commit, "model": self.model,
             "latency_ms": round((time.monotonic() - self.started) * 1000), "error": error})
