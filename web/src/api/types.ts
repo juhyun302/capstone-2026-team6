@@ -18,6 +18,25 @@ export interface SourceQuestion {
   explanation: SourcePart
 }
 
+export type SourcePartName = keyof SourceQuestion
+
+/**
+ * The pictures of one side read into text for the input form (src/aleph/prompts/read_source.md).
+ * Formulas are $...$ LaTeX and a figure stays in the text as [그림N: description].
+ */
+export interface SourceReadResult {
+  problem: string | null
+  explanation: string | null
+  /** The pictures read, as 1-based positions in the list sent, in the reading order the model chose. */
+  order: number[]
+  /** The pictures left out (not part of this problem or explanation), with why. */
+  skipped: { image: number; reason: string }[]
+  /** Each figure cut out of the picture, to check its description against; the model never gets it. */
+  figures: { part: SourcePartName; number: number; image: string }[]
+  /** Spots that could not be read for sure; the text has [판독 불가] there. */
+  unreadable: string[]
+}
+
 export type IntendedUse = '보충지' | '모의고사 회차' | '수업'
 export type TargetLevel = '상위권' | '준킬러' | '킬러'
 

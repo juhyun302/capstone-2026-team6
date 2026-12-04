@@ -4,7 +4,8 @@
 
 import { sampleResult, SAMPLE_SOURCE } from './fixtures'
 import { CURRICULUM_SCOPE } from './config'
-import type { GenerationRequest, GenerationResult, JobEvent, QuestionError, ReviewResult, Verdict } from './types'
+import type { AccessSettings } from './settings'
+import type { GenerationRequest, GenerationResult, JobEvent, QuestionError, ReviewResult, SourcePartName, SourceReadResult, Verdict } from './types'
 
 const STORE_KEY = 'aleph.mock.v1'
 
@@ -53,6 +54,25 @@ function serialize(req: GenerationRequest): SerializedRequest {
     curriculum_scope: req.curriculum_scope,
     count: req.count,
     source_question: { problem: part(req.source_question.problem), explanation: part(req.source_question.explanation) },
+  }
+}
+
+/**
+ * A canned reading of uploaded pictures: the sample source for the side they were put on, read in
+ * upload order. A file named like blur, 흐림 or low gives an unreadable spot to show the
+ * confirmation path (AC9).
+ */
+export async function readImages(files: File[], part: SourcePartName, _access?: AccessSettings): Promise<SourceReadResult> {
+  await new Promise((resolve) => setTimeout(resolve, 1200))
+  const blurred = files.some((file) => /blur|흐림|low/i.test(file.name))
+  const text = part === 'problem' ? SAMPLE_SOURCE.statement : SAMPLE_SOURCE.solution
+  return {
+    problem: part === 'problem' ? (blurred ? text.replace('3 - 3x^2', '3 - 3x^{[판독 불가]}') : text) : null,
+    explanation: part === 'explanation' ? text : null,
+    order: files.map((_, index) => index + 1),
+    skipped: [],
+    figures: [],
+    unreadable: blurred && part === 'problem' ? ['문항: 도함수 식의 지수'] : [],
   }
 }
 

@@ -1,25 +1,49 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
-import { ArrowRight, Check, Circle, CircleAlert, ImageUp, Sigma, X } from 'lucide-react'
+import { ArrowRight, Check, Circle, CircleAlert, ImageUp, Info, LoaderCircle, RotateCcw, Sigma, TriangleAlert, X } from 'lucide-react'
 import { MathText } from '../components/Math'
 import { api, apiMode } from '../api'
 import { rememberDraft, type Draft } from '../api/draft'
 import { DEFAULT_MODEL, accessMode, getSettings, setSettings, type AccessSettings } from '../api/settings'
 import { SAMPLE_SOURCE } from '../api/fixtures'
 import { CANDIDATE_COUNTS, CURRICULUM_OPTIONS, DEFAULT_CANDIDATE_COUNT, DEFAULT_INTENDED_USE, DEFAULT_TARGET_LEVEL } from '../api/config'
-import type { GenerationRequest } from '../api/types'
+import { MAX_SOURCE_PAGES } from '../api/promptText'
+import type { GenerationRequest, SourcePartName, SourceReadResult } from '../api/types'
 
 type Mode = 'text' | 'image'
+type Figure = SourceReadResult['figures'][number]
+/** One uploaded picture of a side. */
+interface Page {
+  file: File
+  preview: string | null
+  /** Why the reader left it out (another problem, or nothing to read). */
+  skipped?: string
+}
 interface PartState {
   mode: Mode
   text: string
-  file: File | null
-  preview: string | null
+  /** Pictures of this side, in reading order once they were read. */
+  pages: Page[]
+  /** Reading the pictures into text: `done` once this side's text came from pictures. */
+  reading: 'idle' | 'busy' | 'done' | 'failed'
+  /** The pictures changed after the last reading. */
+  stale: boolean
+  /** Why reading failed, or what reading did to this side. */
+  note: string | null
+  /** How the reader ordered the pictures, when it changed the upload order. */
+  orderNote: string | null
+  /** Figures cut out of the pictures this side's text came from. */
+  figures: Figure[]
+  /** Spots the reader could not read for sure. */
+  unreadable: string[]
 }
 
 const MAX_BYTES = 20 * 1024 * 1024
 const ACCEPT = ['image/png', 'image/jpeg', 'image/heic', 'image/heif', 'image/webp']
+const NAME: Record<SourcePartName, string> = { problem: '문항', explanation: '해설' }
+/** What the reader writes where it could not read for sure; the form is not sent while one is left. */
+const UNREAD = '[판독 불가]'
 
 const WORDS = accessMode === 'password'
   ? {
@@ -27,20 +51,21 @@ const WORDS = accessMode === 'password'
       placeholder: '팀에서 받은 비밀번호',
       check: '접속 비밀번호가 있습니다',
       remember: '이 브라우저에 비밀번호 기억하기',
-      missing: '접속 비밀번호를 넣어 주세요. 비밀번호가 있어야 팀 서버로 모델을 부를 수 있습니다.',
-      note: 'OpenAI 키는 팀 서버에만 있고 이 화면으로 오지 않습니다. 기억하기를 끄면 탭을 닫거나 새로 고칠 때 지워집니다. 요청 한 번에 모델을 (문항 수 × 3 + 2)번쯤 부르고, 비용은 팀 계정에 청구됩니다.',
+      missing: '접속 비밀번호를 넣어 주세요.',
+      note: null,
     }
   : {
       title: 'OpenAI API 키',
       placeholder: 'sk-…',
       check: 'OpenAI API 키가 있습니다',
       remember: '이 브라우저에 키 기억하기',
-      missing: 'OpenAI API 키를 넣어 주세요. 키가 있어야 이 브라우저에서 모델을 부를 수 있습니다.',
-      note: '키는 이 브라우저에서 OpenAI로만 보냅니다. 기억하기를 끄면 탭을 닫거나 새로 고칠 때 지워집니다. 요청 한 번에 모델을 (문항 수 × 3 + 2)번쯤 부르고, 비용은 키 주인 계정에 청구됩니다.',
+      missing: 'OpenAI API 키를 넣어 주세요.',
+      note: '키는 이 브라우저에서 OpenAI로만 보냅니다. 비용은 키 주인 계정에 청구됩니다.',
     }
 
-const filled = (text = ''): PartState => ({ mode: 'text', text, file: null, preview: null })
-const hasContent = (p: PartState) => (p.mode === 'text' ? p.text.trim().length > 0 : !!p.file)
+const filled = (text = ''): PartState => ({ mode: 'text', text, pages: [], reading: 'idle', stale: false, note: null, orderNote: null, figures: [], unreadable: [] })
+const hasContent = (p: PartState) => p.text.trim().length > 0
+const revoke = (pages: Page[]) => pages.forEach((page) => page.preview && URL.revokeObjectURL(page.preview))
 
 export function NewRequest() {
   const navigate = useNavigate()
@@ -54,8 +79,16 @@ export function NewRequest() {
   const [touched, setTouched] = useState(false)
   const [access, setAccess] = useState<AccessSettings>(getSettings)
   const problemRef = useRef<HTMLDivElement>(null)
+  const explanationRef = useRef<HTMLDivElement>(null)
   const keyRef = useRef<HTMLInputElement>(null)
   const scopeRef = useRef<HTMLSelectElement>(null)
+  /** The pictures each side is reading now; a reply for an older set is dropped. */
+  const pending = useRef<Record<SourcePartName, Page[] | null>>({ problem: null, explanation: null })
+  /** Every preview URL made here, freed when the screen goes. */
+  const previews = useRef(new Set<string>())
+  const setters = { problem: setProblem, explanation: setExplanation }
+  const states = { problem, explanation }
+  const refs = { problem: problemRef, explanation: explanationRef }
 
   const needsKey = apiMode === 'browser'
   const problemOk = hasContent(problem)
@@ -63,9 +96,11 @@ export function NewRequest() {
   const scopeOk = scope !== ''
   const keyOk = !needsKey || access.secret.trim().length > 0
   const ready = problemOk && explanationOk && scopeOk && keyOk
+  const busy = problem.reading === 'busy' || explanation.reading === 'busy'
+  const unreadLeft: SourcePartName | null = problem.text.includes(UNREAD) ? 'problem' : explanation.text.includes(UNREAD) ? 'explanation' : null
 
   useEffect(() => {
-    const dirty = problem.text || explanation.text || problem.file || explanation.file
+    const dirty = problem.text || explanation.text || problem.pages.length || explanation.pages.length
     if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault()
@@ -74,12 +109,104 @@ export function NewRequest() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [problem, explanation])
 
+  useEffect(() => {
+    const made = previews.current
+    return () => made.forEach((url) => URL.revokeObjectURL(url))
+  }, [])
+
+  const focusText = (part: SourcePartName) => refs[part].current?.querySelector<HTMLElement>('textarea, input')?.focus()
+
+  /** Add pictures to one side and read all of its pictures again, in one call. */
+  function addPages(part: SourcePartName, files: File[]) {
+    const added = files.map((file) => {
+      const preview = file.type.startsWith('image/') && !/heic|heif/.test(file.type) ? URL.createObjectURL(file) : null
+      if (preview) previews.current.add(preview)
+      return { file, preview }
+    })
+    const pages = [...states[part].pages.map(({ file, preview }) => ({ file, preview })), ...added]
+    setters[part]((p) => ({ ...p, pages }))
+    void read(part, pages)
+  }
+
+  /** Take one picture off; the text stays until the pictures are read again. */
+  function removePage(part: SourcePartName, index: number) {
+    const removed = states[part].pages[index]
+    if (removed?.preview) {
+      URL.revokeObjectURL(removed.preview)
+      previews.current.delete(removed.preview)
+    }
+    pending.current[part] = null
+    setters[part]((p) => {
+      const pages = p.pages.filter((_, i) => i !== index)
+      return { ...p, pages, reading: p.reading === 'busy' ? 'idle' : p.reading, stale: pages.length > 0 && p.reading !== 'idle', note: null }
+    })
+  }
+
+  async function read(part: SourcePartName, pages: Page[]) {
+    const set = setters[part]
+    if (!keyOk) {
+      set((p) => ({ ...p, reading: 'failed', stale: false, note: `이미지를 읽으려면 먼저 ${WORDS.title}를 넣고 다시 읽기를 눌러 주세요.` }))
+      keyRef.current?.focus()
+      return
+    }
+    pending.current[part] = pages
+    set((p) => ({ ...p, reading: 'busy', stale: false, note: null }))
+    try {
+      const result = await api.readImages(pages.map((page) => page.file), part, { ...access, secret: access.secret.trim(), model: access.model.trim() || DEFAULT_MODEL })
+      if (pending.current[part] !== pages) return
+      pending.current[part] = null
+      fill(part, pages, result)
+    } catch (err) {
+      if (pending.current[part] !== pages) return
+      pending.current[part] = null
+      set((p) => ({ ...p, reading: 'failed', note: err instanceof Error ? err.message : '이미지를 읽지 못했습니다. 다시 읽어 주세요.' }))
+    }
+  }
+
+  /**
+   * The side the pictures were put on takes what was read, with its pictures in the reading order
+   * the reader chose; the other side takes its part only when it is empty.
+   */
+  function fill(part: SourcePartName, pages: Page[], result: SourceReadResult) {
+    const other: SourcePartName = part === 'problem' ? 'explanation' : 'problem'
+    const figuresOf = (name: SourcePartName) => result.figures.filter((figure) => figure.part === name)
+    const own = result[part]
+    const found = result[other]
+    const why = result.unreadable.length ? ` (${result.unreadable.join(' / ')})` : ''
+    const reasonOf = (index: number) => result.skipped.find((page) => page.image === index + 1)?.reason ?? '이 칸의 내용으로 보이지 않음'
+    const ordered = [
+      ...result.order.map((number) => ({ ...pages[number - 1], skipped: undefined })),
+      ...pages.flatMap((page, index) => (result.order.includes(index + 1) ? [] : [{ ...page, skipped: reasonOf(index) }])),
+    ]
+    const moved = result.order.some((number, index) => number !== index + 1)
+    const left = ordered.length - result.order.length
+    const orderNote = [
+      moved ? `읽는 순서: 올린 순서로 ${result.order.join(' → ')}번.` : '',
+      left ? `${left}장은 옮기지 않았습니다.` : '',
+    ].filter(Boolean).join(' ') || null
+    setters[part]((p) =>
+      own === null
+        ? { ...p, pages: ordered, reading: 'failed', orderNote: null, note: `이 이미지에서 ${NAME[part]}을 찾지 못했습니다.${why}${found !== null ? ` 읽은 ${NAME[other]}은 ${NAME[other]} 칸을 확인해 주세요.` : ''}` }
+        : { ...p, pages: ordered, mode: 'text', text: own, reading: 'done', note: null, orderNote, figures: figuresOf(part), unreadable: result.unreadable },
+    )
+    if (found === null) return
+    setters[other]((p) => {
+      if (p.reading === 'busy') return p
+      if (p.text.trim()) return { ...p, note: `${NAME[part]} 칸 이미지에 있던 ${NAME[other]}은 이미 적힌 ${NAME[other]}이 있어 넣지 않았습니다.` }
+      return { ...p, mode: 'text', text: found, reading: 'done', note: `${NAME[part]} 칸에 올린 이미지에서 읽었습니다.`, orderNote: null, figures: figuresOf(other), unreadable: [] }
+    })
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
+    if (busy) {
+      setError('이미지를 다 읽은 뒤 보내 주세요.')
+      return
+    }
     if (!ready) {
       if (!scopeOk && problemOk && explanationOk) {
-        setError('교육과정 범위를 골라 주세요. 문항의 과목과 맞아야 후보를 만들 수 있습니다.')
+        setError('교육과정 범위를 골라 주세요.')
         scopeRef.current?.focus()
         return
       }
@@ -88,18 +215,24 @@ export function NewRequest() {
         keyRef.current?.focus()
         return
       }
-      setError(!problemOk ? '원문 문항을 이미지나 텍스트로 넣어 주세요.' : '원문 해설이 있어야 풀이 요소를 찾을 수 있습니다.')
-      problemRef.current?.querySelector<HTMLElement>('textarea, input')?.focus()
+      setError(!problemOk ? '원문 문항을 넣어 주세요.' : '원문 해설을 넣어 주세요.')
+      focusText(problemOk ? 'explanation' : 'problem')
+      return
+    }
+    if (unreadLeft) {
+      setError(`원문 ${NAME[unreadLeft]}의 ${UNREAD}를 고쳐 주세요.`)
+      focusText(unreadLeft)
       return
     }
     setError(null)
     setSubmitting(true)
     rememberDraft({ statement: problem.text, solution: explanation.text, scope, count })
     if (needsKey) setSettings({ ...access, secret: access.secret.trim(), model: access.model.trim() || DEFAULT_MODEL })
+    // pictures are already text here: generation reads only what is in the boxes
     const req: GenerationRequest = {
       source_question: {
-        problem: { text: problem.mode === 'text' ? problem.text : undefined, image: problem.mode === 'image' ? problem.file : null },
-        explanation: { text: explanation.mode === 'text' ? explanation.text : undefined, image: explanation.mode === 'image' ? explanation.file : null },
+        problem: { text: problem.text, image: null },
+        explanation: { text: explanation.text, image: null },
       },
       intended_use: DEFAULT_INTENDED_USE,
       target_level: DEFAULT_TARGET_LEVEL,
@@ -117,8 +250,9 @@ export function NewRequest() {
   }
 
   function fillSample() {
-    setProblem({ mode: 'text', text: SAMPLE_SOURCE.statement, file: null, preview: null })
-    setExplanation({ mode: 'text', text: SAMPLE_SOURCE.solution, file: null, preview: null })
+    pending.current = { problem: null, explanation: null }
+    setProblem(filled(SAMPLE_SOURCE.statement))
+    setExplanation(filled(SAMPLE_SOURCE.solution))
     setScope('수학Ⅱ')
   }
 
@@ -129,7 +263,9 @@ export function NewRequest() {
           <div>
             <h1>원문과 해설을 올려 주세요.</h1>
             <p className="lead" style={{ marginTop: 'var(--space-sm)' }}>
-              지금은 수식·텍스트 입력만 쓸 수 있습니다. 이미지 입력은 준비 중입니다.
+              {apiMode === 'server'
+                ? '이미지 입력은 웹 빌드에서만 됩니다.'
+                : '수식·텍스트로 적거나 이미지를 올려 주세요.'}
             </p>
           </div>
           <div className="page-head__actions">
@@ -141,26 +277,24 @@ export function NewRequest() {
 
         <form className="compose" onSubmit={onSubmit} noValidate>
           <div className="compose__main">
-            <div ref={problemRef}>
-              <SourcePartEditor
-                title="원문 문항"
-                hint="문항 본문. 수식은 $ … $ 안에 LaTeX로 적으면 미리보기에 렌더링됩니다."
-                placeholder="예) 함수 $f(x)$의 도함수가 $f'(x) = 3 - 3x^2$ 이고 $f(0) = 2$ 일 때, 함수 $f(x)$의 극댓값을 구하시오…"
-                value={problem}
-                onChange={setProblem}
-                invalid={touched && !problemOk}
-                name="problem"
-              />
-            </div>
-            <SourcePartEditor
-              title="원문 해설"
-              hint="풀이 요소는 해설에서 찾습니다. 도함수 계산처럼 한 가지 행동만 적힌 해설이면 후보를 만들지 않습니다."
-              placeholder="예) $f'(x)$의 부호가 $x=1$에서 양에서 음으로 바뀌므로 극대이다. 적분하여 $f(x)$를 구하고…"
-              value={explanation}
-              onChange={setExplanation}
-              invalid={touched && !explanationOk}
-              name="explanation"
-            />
+            {(['problem', 'explanation'] as const).map((part) => (
+              <div key={part} ref={refs[part]}>
+                <SourcePartEditor
+                  title={part === 'problem' ? '원문 문항' : '원문 해설'}
+                  hint="수식은 $ … $ 안에 LaTeX로 적습니다."
+                  placeholder={part === 'problem'
+                    ? "예) 함수 $f(x)$의 도함수가 $f'(x) = 3 - 3x^2$ 이고 $f(0) = 2$ 일 때, 함수 $f(x)$의 극댓값을 구하시오…"
+                    : "예) $f'(x)$의 부호가 $x=1$에서 양에서 음으로 바뀌므로 극대이다. 적분하여 $f(x)$를 구하고…"}
+                  value={states[part]}
+                  onChange={setters[part]}
+                  onAdd={(files) => addPages(part, files)}
+                  onRemove={(index) => removePage(part, index)}
+                  onRetry={() => states[part].pages.length > 0 && void read(part, states[part].pages)}
+                  invalid={touched && !(part === 'problem' ? problemOk : explanationOk)}
+                  name={part}
+                />
+              </div>
+            ))}
           </div>
 
           <aside className="compose__aside">
@@ -203,7 +337,7 @@ export function NewRequest() {
                   <input type="checkbox" checked={access.remember} onChange={(e) => setAccess({ ...access, remember: e.target.checked })} />
                   {WORDS.remember}
                 </label>
-                <span className="field__hint">{WORDS.note}</span>
+                {WORDS.note && <span className="field__hint">{WORDS.note}</span>}
               </fieldset>
             )}
 
@@ -219,8 +353,7 @@ export function NewRequest() {
                   </option>
                 ))}
               </select>
-              <span className="field__hint">문항의 과목과 맞아야 합니다. 맞지 않으면 후보를 만들지 못합니다.</span>
-            </label>
+                          </label>
 
             <label className="field">
               <span className="field__label">만들 문항 수</span>
@@ -231,8 +364,7 @@ export function NewRequest() {
                   </option>
                 ))}
               </select>
-              <span className="field__hint">많을수록 오래 걸리고 모델을 더 많이 부릅니다.</span>
-            </label>
+                          </label>
 
             <div className="submit-row">
               {error && (
@@ -246,8 +378,8 @@ export function NewRequest() {
                 {!submitting && <ArrowRight aria-hidden="true" />}
               </button>
               <span className="field__hint">
-                몇 분 걸릴 수 있습니다. 두 요소를 찾지 못하면 후보 없이 이유만 돌려줍니다.
-                {needsKey && ' 끝날 때까지 이 탭을 닫거나 새로 고치지 마세요.'}
+                몇 분 걸립니다.
+                {needsKey && ' 끝날 때까지 이 탭을 닫지 마세요.'}
               </span>
             </div>
           </aside>
@@ -273,6 +405,9 @@ function SourcePartEditor({
   placeholder,
   value,
   onChange,
+  onAdd,
+  onRemove,
+  onRetry,
   invalid,
   name,
 }: {
@@ -281,6 +416,10 @@ function SourcePartEditor({
   placeholder: string
   value: PartState
   onChange: (v: PartState) => void
+  /** Pictures were added to this side; the parent reads all of them. */
+  onAdd: (files: File[]) => void
+  onRemove: (index: number) => void
+  onRetry: () => void
   invalid: boolean
   name: string
 }) {
@@ -288,33 +427,35 @@ function SourcePartEditor({
   const [over, setOver] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   const reduce = useReducedMotion()
+  const room = MAX_SOURCE_PAGES - value.pages.length
 
-  useEffect(() => () => {
-    if (value.preview) URL.revokeObjectURL(value.preview)
-  }, [value.preview])
-
-  function takeFile(file: File | undefined) {
-    if (!file) return
-    if (!ACCEPT.includes(file.type) && !/\.(heic|heif)$/i.test(file.name)) {
-      setFileError('PNG, JPG, HEIC, WebP 이미지만 받습니다.')
+  function takeFiles(list: FileList | null | undefined) {
+    const files = Array.from(list ?? [])
+    if (!files.length) return
+    const bad = files.find((file) => !ACCEPT.includes(file.type) && !/\.(heic|heif)$/i.test(file.name))
+    if (bad) {
+      setFileError(`PNG, JPG, HEIC, WebP 이미지만 받습니다(${bad.name}).`)
       return
     }
-    if (file.size > MAX_BYTES) {
-      setFileError('20 MB 이하 이미지만 받습니다. 한 문항만 담은 이미지로 줄여 주세요.')
+    if (files.some((file) => file.size > MAX_BYTES)) {
+      setFileError('20 MB 이하 이미지만 받습니다.')
+      return
+    }
+    if (files.length > room) {
+      setFileError(`한 칸에 이미지는 ${MAX_SOURCE_PAGES}장까지입니다. ${room > 0 ? `${room}장만 더 올릴 수 있습니다.` : '한 장을 지운 뒤 올려 주세요.'}`)
       return
     }
     setFileError(null)
-    if (value.preview) URL.revokeObjectURL(value.preview)
-    onChange({ ...value, file, preview: file.type.startsWith('image/') && !/heic|heif/.test(file.type) ? URL.createObjectURL(file) : null })
+    onAdd(files)
   }
 
   function onDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault()
     setOver(false)
-    takeFile(e.dataTransfer.files?.[0])
+    takeFiles(e.dataTransfer.files)
   }
   function onPick(e: ChangeEvent<HTMLInputElement>) {
-    takeFile(e.target.files?.[0])
+    takeFiles(e.target.files)
     e.target.value = ''
   }
 
@@ -325,6 +466,19 @@ function SourcePartEditor({
       { id: 'image', label: '이미지', icon: ImageUp },
     ],
     [],
+  )
+  const fromPicture = value.reading === 'done'
+  const busy = value.reading === 'busy'
+  const pageCount = value.pages.length
+  const readCount = value.pages.filter((page) => !page.skipped).length
+
+  const retry = (label: string) => (
+    <div>
+      <button type="button" className="btn btn--secondary btn--sm" onClick={onRetry}>
+        <RotateCcw aria-hidden="true" />
+        {label}
+      </button>
+    </div>
   )
 
   return (
@@ -346,6 +500,7 @@ function SourcePartEditor({
           >
             <t.icon aria-hidden="true" />
             {t.label}
+            {t.id === 'image' && pageCount > 0 && ` ${pageCount}`}
             {value.mode === t.id && (
               <motion.span layoutId={`${id}-line`} className="tabs__line" style={{ left: 0, right: 0 }} transition={reduce ? { duration: 0 } : { type: 'spring', duration: 0.3, bounce: 0 }} aria-hidden="true" />
             )}
@@ -363,7 +518,12 @@ function SourcePartEditor({
               name={`${name}_text`}
               className="textarea textarea--math"
               value={value.text}
-              onChange={(e) => onChange({ ...value, text: e.target.value })}
+              onChange={(e) => {
+                const text = e.target.value
+                // the list of spots to check goes once the last [판독 불가] is fixed
+                const cleared = value.text.includes(UNREAD) && !text.includes(UNREAD)
+                onChange({ ...value, text, unreadable: cleared ? [] : value.unreadable })
+              }}
               placeholder={placeholder}
               aria-invalid={invalid}
               aria-describedby={`${id}-hint`}
@@ -374,59 +534,133 @@ function SourcePartEditor({
               {hint}
             </span>
             <div className="preview" data-empty={!previewText} aria-live="polite" aria-label="수식 미리보기">
-              {previewText ? <MathText statement text={previewText} /> : '입력하면 여기에 렌더링된 수식이 보입니다.'}
+              {previewText ? <MathText statement text={previewText} /> : '수식 미리보기'}
             </div>
+            {fromPicture ? (
+              <div className="readnote" role="status">
+                <Info aria-hidden="true" />
+                <span>
+                  {value.note ?? (readCount > 1 ? `이미지 ${readCount}장에서 읽은 내용입니다.` : '이미지에서 읽은 내용입니다.')}
+                  {value.orderNote && ` ${value.orderNote}`} 원본과 다른 곳이 있으면 고쳐 주세요.
+                  {value.figures.length > 0 && ' [그림N] 설명이 아래 그림과 맞는지도 봐 주세요.'}
+                </span>
+              </div>
+            ) : value.note && value.reading !== 'failed' ? (
+              <div className="readnote" role="status">
+                <Info aria-hidden="true" />
+                <span>{value.note}</span>
+              </div>
+            ) : null}
+            {value.unreadable.length > 0 && (
+              <div className="readnote" data-tone="warn" role="alert">
+                <TriangleAlert aria-hidden="true" />
+                <div>
+                  {UNREAD} 자리를 원본을 보고 고쳐 주세요.
+                  <ul>
+                    {value.unreadable.map((spot) => (
+                      <li key={spot}>{spot}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+            {value.figures.length > 0 && (
+              <div className="figures">
+                {value.figures.map((figure) => (
+                  <figure key={figure.number}>
+                    <img src={figure.image} alt={`원본에서 잘라 낸 그림${figure.number}`} />
+                    <figcaption>그림{figure.number}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className="field">
-            <div
-              className="drop"
-              data-over={over}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setOver(true)
-              }}
-              onDragLeave={() => setOver(false)}
-              onDrop={onDrop}
-            >
-              {value.file ? (
-                <div className="drop__file">
-                  {value.preview ? <img className="drop__thumb" src={value.preview} alt="" width={64} height={64} /> : <span className="drop__thumb" aria-hidden="true" />}
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="drop__name">{value.file.name}</div>
-                    <small>{(value.file.size / 1024 / 1024).toFixed(1)}&nbsp;MB</small>
-                  </div>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="이미지 제거"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      onChange({ ...value, file: null, preview: null })
-                    }}
-                    style={{ position: 'relative', zIndex: 1 }}
-                  >
-                    <X aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <span className="drop__icon">
-                    <ImageUp aria-hidden="true" />
-                  </span>
-                  <strong>이미지를 여기에 놓거나 눌러서 고르세요</strong>
-                  <small>PNG, JPG, HEIC, WebP. 20&nbsp;MB 이하, 한 이미지에 한 문항.</small>
-                </>
-              )}
-              <input type="file" name={`${name}_image`} accept="image/*,.heic,.heif" onChange={onPick} aria-label={`${title} 이미지 선택`} aria-invalid={invalid} />
-            </div>
+            {pageCount > 0 && (
+              <ol className="pages" aria-label={`${title} 이미지 (읽는 순서)`}>
+                {value.pages.map((page, index) => (
+                  <li key={`${page.file.name}-${page.file.lastModified}-${index}`} data-skipped={page.skipped ? 'true' : undefined}>
+                    <span className="pages__num" aria-hidden="true">{index + 1}</span>
+                    {page.preview ? <img className="drop__thumb" src={page.preview} alt="" width={64} height={64} /> : <span className="drop__thumb" aria-hidden="true" />}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="drop__name">{page.file.name}</div>
+                      <small>
+                        {(page.file.size / 1024 / 1024).toFixed(1)}&nbsp;MB
+                        {page.skipped && ` · 옮기지 않음: ${page.skipped}`}
+                      </small>
+                    </div>
+                    <button type="button" className="icon-btn" aria-label={`${index + 1}번 이미지 제거`} onClick={() => onRemove(index)} disabled={busy}>
+                      <X aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {room > 0 && !busy && (
+              <div
+                className={pageCount > 0 ? 'drop drop--small' : 'drop'}
+                data-over={over}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setOver(true)
+                }}
+                onDragLeave={() => setOver(false)}
+                onDrop={onDrop}
+              >
+                <span className="drop__icon">
+                  <ImageUp aria-hidden="true" />
+                </span>
+                <strong>{pageCount > 0 ? '이미지 더 올리기' : '이미지를 여기에 놓거나 눌러서 고르세요'}</strong>
+                <small>
+                  {pageCount > 0
+                    ? `${room}장 더 올릴 수 있습니다.`
+                    : `PNG, JPG, HEIC, WebP · ${MAX_SOURCE_PAGES}장까지`}
+                </small>
+                <input type="file" multiple name={`${name}_image`} accept="image/*,.heic,.heif" onChange={onPick} aria-label={`${title} 이미지 선택`} aria-invalid={invalid} />
+              </div>
+            )}
             {fileError ? (
               <span className="field__error" role="alert">
                 {fileError}
               </span>
-            ) : (
-              <span className="field__hint">인쇄물이나 태블릿 화면이 사진보다 정확하게 읽힙니다.</span>
-            )}
+            ) : busy ? (
+              <div className="readnote" role="status">
+                <LoaderCircle className="spin" aria-hidden="true" />
+                <span>
+                  {pageCount > 1 ? `이미지 ${pageCount}장을 읽는 중…` : '이미지를 읽는 중…'}
+                </span>
+              </div>
+            ) : value.reading === 'failed' && value.note ? (
+              <div className="readnote" data-tone="warn" role="alert">
+                <TriangleAlert aria-hidden="true" />
+                <div>
+                  {value.note}
+                  {pageCount > 0 && retry('다시 읽기')}
+                </div>
+              </div>
+            ) : value.stale ? (
+              <div className="readnote" data-tone="warn" role="status">
+                <TriangleAlert aria-hidden="true" />
+                <div>
+                  이미지가 바뀌었습니다.
+                  {retry(`이미지 ${pageCount}장 다시 읽기`)}
+                </div>
+              </div>
+            ) : value.reading === 'done' ? (
+              <div className="readnote" role="status">
+                <Info aria-hidden="true" />
+                <div>
+                  수식·텍스트 탭에 채웠습니다.{value.orderNote && ` ${value.orderNote}`}
+                  <div>
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => onChange({ ...value, mode: 'text' })}>
+                      <Sigma aria-hidden="true" />
+                      수식·텍스트 탭으로
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

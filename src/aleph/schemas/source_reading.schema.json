@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SourceReading",
+  "description": "원문 문항·해설 한쪽을 찍은 이미지(1~6장)를 텍스트로 옮긴 결과. 입력 화면의 문항·해설 칸에 채워 사람이 고친 뒤 보낸다. 판정이 아니다.",
+  "type": "object",
+  "properties": {
+    "problem": {
+      "type": ["string", "null"],
+      "description": "이미지 속 문항을 옮긴 텍스트. 수식은 $...$ 안의 LaTeX, 그림 자리는 [그림N: 설명]. 문항이 없으면 null."
+    },
+    "explanation": {
+      "type": ["string", "null"],
+      "description": "이미지 속 해설을 옮긴 텍스트. 해설이 없으면 null."
+    },
+    "order": {
+      "type": "array",
+      "items": {"type": "integer", "minimum": 1},
+      "uniqueItems": true,
+      "description": "옮긴 이미지의 번호(올린 순서로 1부터)를 읽는 순서대로. 옮기지 않은 이미지는 빼고 skipped에 적는다."
+    },
+    "skipped": {
+      "type": "array",
+      "description": "옮기지 않은 이미지와 그 이유. 모든 이미지는 order와 skipped 중 한 곳에만 있다. 없으면 빈 배열.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "image": {"type": "integer", "minimum": 1, "description": "옮기지 않은 이미지의 번호(올린 순서)."},
+          "reason": {"type": "string", "minLength": 1, "description": "옮기지 않은 이유. 예: 다른 문항의 해설로 보임."}
+        },
+        "required": ["image", "reason"],
+        "additionalProperties": false
+      }
+    },
+    "figures": {
+      "type": "array",
+      "description": "본문의 [그림1], [그림2], ... 순서대로 그림이 어느 이미지의 어디에 있는지. 없으면 빈 배열.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "part": {"enum": ["problem", "explanation"], "description": "그 그림이 들어 있는 쪽."},
+          "image": {"type": "integer", "minimum": 1, "description": "그 그림이 있는 이미지의 번호(올린 순서)."},
+          "box": {
+            "type": "array",
+            "items": {"type": "number", "minimum": 0, "maximum": 1000},
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "[x0, y0, x1, y1]. 그 이미지의 왼쪽 위가 (0, 0), 오른쪽 아래가 (1000, 1000)인 비율 좌표."
+          }
+        },
+        "required": ["part", "image", "box"],
+        "additionalProperties": false
+      }
+    },
+    "unreadable": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "옮긴 텍스트에서 [판독 불가]로 둔 곳의 위치, 또는 아무것도 읽지 못한 이유. 없으면 빈 배열."
+    }
+  },
+  "required": ["problem", "explanation", "order", "skipped", "figures", "unreadable"],
+  "additionalProperties": false
+}

@@ -4,19 +4,26 @@
 const START = '<!-- prompt:start -->'
 const END = '<!-- prompt:end -->'
 
-export const PROMPT_NAMES = ['parse_query', 'design_candidates', 'generate_candidate', 'solve_candidate', 'review_candidate'] as const
+export const PROMPT_NAMES = ['read_source', 'parse_query', 'design_candidates', 'generate_candidate', 'solve_candidate', 'review_candidate'] as const
 export type PromptName = (typeof PROMPT_NAMES)[number]
 
-/** Prompts that may be sent figure pictures: the blind solver and the reviewer. */
-export const IMAGE_PROMPTS: readonly PromptName[] = ['solve_candidate', 'review_candidate']
-export const MAX_IMAGES = 2
-const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/
-/** About 1.5 MB of PNG; a 200dpi figure is far smaller. */
+/**
+ * Prompts that may be sent pictures, and how many: the source reader takes the pages of one side
+ * (problem or explanation) in one call, so it can put them in order; the blind solver and the
+ * reviewer take a candidate's figures.
+ */
+export const IMAGE_LIMITS: Readonly<Partial<Record<PromptName, number>>> = { read_source: 6, solve_candidate: 2, review_candidate: 2 }
+export const IMAGE_PROMPTS = Object.keys(IMAGE_LIMITS) as readonly PromptName[]
+/** Pages one side of the source may be uploaded as. */
+export const MAX_SOURCE_PAGES = IMAGE_LIMITS.read_source!
+const IMAGE_DATA_URL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
+/** About 1.5 MB of image; a 200dpi figure is far smaller, and an upload is cut to fit (browser/sourceImage.ts). */
 export const MAX_IMAGE_CHARS = 2_000_000
 
-export function imagesOk(images: unknown): images is string[] {
-  return Array.isArray(images) && images.length <= MAX_IMAGES
-    && images.every((image) => typeof image === 'string' && image.length <= MAX_IMAGE_CHARS && PNG_DATA_URL.test(image))
+/** At least one picture, at most what `prompt` takes, each a PNG or JPEG data URL of bounded size. */
+export function imagesOk(prompt: PromptName, images: unknown): images is string[] {
+  return Array.isArray(images) && images.length > 0 && images.length <= (IMAGE_LIMITS[prompt] ?? 0)
+    && images.every((image) => typeof image === 'string' && image.length <= MAX_IMAGE_CHARS && IMAGE_DATA_URL.test(image))
 }
 
 /** The parts of a Responses API reply that Aleph reads. */
