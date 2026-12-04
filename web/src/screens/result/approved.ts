@@ -1,5 +1,6 @@
 import type { CandidateQuestion, GenerationResult } from '../../api/types'
 import { escapeHtml, mathHtml, statementHtml } from '../../components/Math'
+import { splitAtFigure } from '../../figure/types'
 
 // What leaves the app after a person approves: LaTeX text to paste, or one HTML file to keep.
 
@@ -13,12 +14,17 @@ export function approvedOf(candidates: CandidateQuestion[]): Approved[] {
   return candidates.flatMap((candidate, index) => (candidate.review_result.approval_status === 'APPROVED' ? [{ number: index + 1, candidate }] : []))
 }
 
-const figureNote = (candidate: CandidateQuestion, key: 'statement_figure' | 'solution_figure') =>
-  candidate[key] ? `\n\n[그림: ${key === 'statement_figure' ? '문항' : '풀이'} 그림은 파일로 받기나 그림 아래 버튼으로 받습니다]` : ''
+const figureNote = (part: '문항' | '풀이') => `[그림: ${part} 그림은 파일로 받기나 그림 아래 버튼으로 받습니다]`
+
+/** The solution with its figure's place, marked or at the end, as a note. */
+function solutionText(candidate: CandidateQuestion) {
+  const [before, after] = splitAtFigure(candidate.solution)
+  return [before, candidate.solution_figure ? figureNote('풀이') : '', after].filter(Boolean).join('\n\n')
+}
 
 export function approvedText(approved: Approved[]) {
   return approved
-    .map(({ number, candidate }) => `[후보 ${number}]\n${candidate.statement}${figureNote(candidate, 'statement_figure')}\n\n[풀이]\n${candidate.solution}${figureNote(candidate, 'solution_figure')}`)
+    .map(({ number, candidate }) => `[후보 ${number}]\n${candidate.statement}${candidate.statement_figure ? `\n\n${figureNote('문항')}` : ''}\n\n[풀이]\n${solutionText(candidate)}`)
     .join('\n\n')
 }
 
@@ -54,9 +60,11 @@ export async function approvedFile(result: GenerationResult, approved: Approved[
   const render = hasFigure ? (await import('../../figure/render')).renderFigure : null
   const figure = (spec: CandidateQuestion['statement_figure'], uid: string, title: string) =>
     spec && render ? `<figure>${render(spec, { uid, title }).svg}</figure>` : ''
-  const items = approved.map(({ number, candidate }) =>
-    `<section><h2>후보 ${number}</h2>${question(candidate.statement)}${figure(candidate.statement_figure, `q${number}`, `후보 ${number} 문항 그림`)}` +
-    `<h3>풀이</h3>${paragraph(candidate.solution)}${figure(candidate.solution_figure, `s${number}`, `후보 ${number} 풀이 그림`)}</section>`)
+  const items = approved.map(({ number, candidate }) => {
+    const [before, after] = splitAtFigure(candidate.solution)
+    return `<section><h2>후보 ${number}</h2>${question(candidate.statement)}${figure(candidate.statement_figure, `q${number}`, `후보 ${number} 문항 그림`)}` +
+      `<h3>풀이</h3>${paragraph(before)}${figure(candidate.solution_figure, `s${number}`, `후보 ${number} 풀이 그림`)}${after ? paragraph(after) : ''}</section>`
+  })
   const meta = `${now.toLocaleString('ko-KR')} 저장 · 교육과정 범위 ${escapeHtml(result.request.curriculum_scope)} · 사용 승인 ${approved.length}개`
   return `<!doctype html>
 <html lang="ko">

@@ -7,6 +7,7 @@ so the gap between labels and lines is the renderer's report, not a rule here.
 
 import json
 import math
+import re
 from pathlib import Path
 
 from jsonschema import Draft7Validator
@@ -19,6 +20,9 @@ _VALIDATOR = Draft7Validator(_SCHEMA)
 FIGURE_KEYS = ("statement_figure", "solution_figure")
 FIGURE_NAME = {"statement_figure": "문항 그림(statement_figure)",
                "solution_figure": "풀이 그림(solution_figure)"}
+# The line in a solution where its figure goes; without it the figure follows the solution.
+SOLUTION_FIGURE_MARK = "[그림1]"
+_FIGURE_MARK = re.compile(r"\[그림\s*\d+")
 SAMPLES = 64
 # a point may miss its curve by 0.2% of the view height: well under 0.1mm on paper
 TOLERANCE = 0.002
@@ -438,9 +442,19 @@ def validate_figure(spec) -> str | None:
 
 
 def figure_mismatch(candidate: dict, plan: dict | None = None) -> str | None:
-    """A statement that points to a figure must have one, and the plan decides which exist."""
+    """A statement that points to a figure must have one, and the plan decides which exist.
+
+    The solution may mark where its figure goes with one [그림1] line; the statement has no marks.
+    """
     has_statement = candidate.get("statement_figure") is not None
     has_solution = candidate.get("solution_figure") is not None
+    if _FIGURE_MARK.search(candidate["statement"]):
+        return "statement에는 [그림N] 표시를 쓰지 않습니다. 문항 그림은 본문 뒤에 붙습니다."
+    marks = _FIGURE_MARK.findall(candidate["solution"])
+    if marks and not has_solution:
+        return "solution에 [그림N] 표시가 있는데 solution_figure가 없습니다."
+    if marks and (len(marks) != 1 or SOLUTION_FIGURE_MARK not in candidate["solution"]):
+        return "풀이 그림 자리는 [그림1] 한 줄로 한 번만 표시합니다."
     mentions = "그림" in candidate["statement"]
     if has_statement and not mentions:
         return "문항 그림이 있는데 statement가 그림을 가리키지 않습니다. \"그림과 같이\"처럼 그림을 가리켜야 합니다."

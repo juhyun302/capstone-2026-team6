@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { ChevronDown } from 'lucide-react'
 import type { CandidateQuestion, GenerationResult, Verdict } from '../../api/types'
 import { FigureView } from '../../components/FigureView'
+import { splitAtFigure } from '../../figure/types'
 import { MathText } from '../../components/Math'
 import { Seal } from '../../components/Seal'
 import { VERDICT_LABEL } from '../../components/Verdict'
@@ -56,6 +57,8 @@ function Candidate({ index, candidate, busy, onDecide, onUndo }: { index: number
   const [openSolution, setOpenSolution] = useState(false)
   const [openReview, setOpenReview] = useState(false)
   const review = candidate.review_result
+  // the solution figure goes where the solution marks it with [그림1], or after the solution
+  const [solutionBefore, solutionAfter] = splitAtFigure(candidate.solution)
   return (
     <section className="cand" aria-labelledby={`cand-${candidate.id}`} data-verdict={review.verdict}>
       <div className="cand__head">
@@ -81,8 +84,9 @@ function Candidate({ index, candidate, busy, onDecide, onUndo }: { index: number
       </div>
       <div className="cand__folds">
         <Fold id={`sol-${candidate.id}`} open={openSolution}>
-          <MathText text={candidate.solution} className="sheet__solution" />
+          <MathText text={solutionBefore} className="sheet__solution" />
           {candidate.solution_figure && <FigureView spec={candidate.solution_figure} name={figureName(index, '풀이')} label={`후보 ${index + 1} 풀이 그림`} />}
+          {solutionAfter && <MathText text={solutionAfter} className="sheet__solution" />}
         </Fold>
         <Fold id={`rev-${candidate.id}`} open={openReview}>
           <div className="cand__review">

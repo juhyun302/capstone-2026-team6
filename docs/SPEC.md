@@ -41,7 +41,7 @@
 - `review_candidate` — 입력: `{source_question: {problem: {image?, text?}, explanation: {image?, text?}}, candidate_question: {statement, solution}, curriculum_scope}` → 출력: `{review_result: {validity_issue, curriculum_issue, verdict, reason, reviewer_type, approval_status}}`. 이미 만들어진 후보를 새로 생성하지 않고 검토만 한다. 사람이 결함 여부를 확정한 후보를 넣어 AC3·AC4·AC5를 판정하는 입구다.
 - 생성 직후의 `review_result`는 AI가 제시하는 **잠정 검토 기록**이다. `verdict`가 `USE`여도 사람의 검수 통과를 뜻하지 않는다. AI가 낸 `review_result`의 `approval_status`는 항상 `PROVISIONAL`이며, `APPROVED`는 수학 강사의 최종 사용 승인에만 쓴다.
 - 원문 해설에서 근거 있는 핵심 요소 두 개나 그 연결 메커니즘을 확인할 수 없을 때 → `QUESTION_ERROR`와 이유를 반환하고 후보를 만들지 않는다. 이미지가 판독 불가이거나 이미지·텍스트 내용이 충돌하면 추측하지 않고 확인이 필요한 부분을 반환한다. (AC2, AC9)
-- (초안) `candidate_question`에는 그림이 있을 때 `statement_figure?`(문항의 일부인 그림), `solution_figure?`(풀이 그림)가 더해진다. 두 값은 그림 명세(`src/aleph/schemas/figure.schema.json`)이며, 없거나 `null`이면 그림이 없다.
+- (초안) `candidate_question`에는 그림이 있을 때 `statement_figure?`(문항의 일부인 그림), `solution_figure?`(풀이 그림)가 더해진다. 두 값은 그림 명세(`src/aleph/schemas/figure.schema.json`)이며, 없거나 `null`이면 그림이 없다. 풀이 그림은 `solution`의 `[그림1]` 줄 자리에 들어가고, 그 줄이 없으면 풀이 끝에 붙는다. 문항 그림은 `statement` 뒤에 붙으며 `statement`에는 `[그림N]` 표시를 쓰지 않는다.
 
 ### 5.2. 그림 명세 검증 — AC10 초안의 세부 규칙
 

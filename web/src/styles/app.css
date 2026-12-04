@@ -363,6 +363,7 @@
 .fig__files { display: inline-flex; gap: var(--space-md); flex-wrap: wrap; }
 .fig__error { font-size: var(--text-sm); color: var(--color-reject); }
 .sheet__solution + .fig { margin-top: var(--space-sm); }
+.fig + .sheet__solution { margin-top: var(--space-md); }
 .decide[data-verdict="USE"] { --hover-ink: var(--color-use); }
 .decide[data-verdict="REVISE"] { --hover-ink: var(--color-revise); }
 .decide[data-verdict="HOLD"] { --hover-ink: var(--color-hold); }
