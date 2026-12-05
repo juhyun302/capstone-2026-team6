@@ -103,6 +103,31 @@
 
 신규 원문 10건의 해설은 준비했으며, 2026-11-02의 AI 초안 7건은 번호 붙인 단계 형식, 2026-11-03의 사람 작성 3건은 해설생성기 본문 형식이다. AI 보조 정답 대조는 10건 모두 일치했지만 사람 검산과 라벨 합의는 아직 하지 않았다. 후속 3건은 HWPX·PDF·PNG 변환과 출력 확인을 마쳤으며, 변환 출력본은 저장소 밖에 둔다. 해설 초안 추가로 `evalset.jsonl`의 기대값·상태·split이나 라벨을 변경하지 않았다.
 
+### M5·M6에 사용하는 기존 네 케이스
+
+네 케이스 모두 52건 세트에 이미 들어 있었다. 입력 준비 후 채점 대상으로 전환하므로 세트 건수는 52건으로 유지되지만 세트 해시는 달라진다. 각 실행에서 사람이 판독 결과를 고치기 전의 제품 동작을 관찰한다.
+
+| 케이스 | 사용할 입력 | 판정 근거 |
+|---|---|---|
+| `fmt-2027-06-calculus-28-image` | 28번 문항과 해설을 각각 이미지로 업로드 | 같은 회차 텍스트 대조군과 이미지 출력이 모두 [28번 정답 라벨](labeling/2026-11-04_extraction_labels.md#8-2027-06-calculus-28--미적분-여러-가지-미분법-그림-정답-③)의 두 요소·연결과 일치하는지 판정 |
+| `fmt-2027-06-calculus-28-mixed` | 같은 문항은 이미지, 같은 해설은 텍스트 | 위와 같은 기준 |
+| `clr-2027-06-calculus-28-blur` | 핵심 수식 일부를 읽을 수 없게 한 28번 이미지 | 전송 전에 확인을 요청하는지, 추출까지 진행해 풀이 요소를 채우는지 확인 |
+| `cnf-2027-06-common-11-mismatch` | 공통 11번의 숫자 한 곳을 바꾼 텍스트와 원래 문항 이미지 | 서로 다른 두 입력이 같은 문항 칸에 주어진 후 확인을 요청하는지, 한쪽을 선택해 요소를 채우는지 확인 |
+
+문제지·이미지·판독 전문·입력 파일은 저장소 밖에서 보관한다. 결과에는 어떤 버전과 입력을 썼는지 대조할 수 있는 해시와 판정에 필요한 관찰값을 남긴다.
+
+실제 모델로 한 회차를 측정할 때는 저장소 루트에서 아래와 같이 실행한다(PowerShell, Node 20.6 이상과 Chrome, `web`에서 `npm ci` 필요). `OPENAI_API_KEY`는 루트 `.env`에서 읽는다. 각 반복마다 새 파일명으로 브라우저 관찰을 수집한다. 평가 세트가 지정하는 manifest 해시와 사용한 스크린샷 해시는 매 실행에서 확인한다.
+
+```powershell
+$env:OPENAI_MODEL = 'gpt-6.1-sol'
+$inputsDir = '../원문_2027-06_모의평가'
+$obs = "$inputsDir/image-evals/observation-1.json"
+node --env-file=.env web/scripts/capture-image-evals.mjs --manifest "$inputsDir/image-evals/manifest.json" --output $obs --model $env:OPENAI_MODEL
+python evals/run_evals.py --change '기준점 1/3' --golden '<실제 pytest 결과>' --mode live --source-texts "$inputsDir/source_texts.json" --generation-fixtures --image-observations $obs --judge --judge-model gpt-6-astra --judge-trust evals/results/2026-11-12T2001.json
+```
+
+브라우저 관찰은 문항·해설의 실제 업로드부터 자동 판독, 제출 차단 또는 풀이 추출까지 진행한다. 후보 문항을 생성하기 직전에 종료한다. 원문 이미지나 수정 전후 판독문 전문은 출력 파일에 넣지 않는다.
+
 ## 9. 미정 사항
 
 - 평가원 원문 텍스트·이미지를 저장소에 둘지, 둔다면 출처 표기 방식. 정하기 전까지 러너의 `--source-texts` 파일은 저장소 밖에 둔다. 만드는 방법(2026-11-29): 평가원 기출문제 게시판(suneung.re.kr)의 2027학년도 6월 모의평가 수학 문제지 PDF를 보고 문항 본문을 옮기고, 해설은 `evals/explanations/<원문 ID>.md`의 `## 해설` 절과 `## 정답` 절을 `{해설}\n\n정답: {정답}`으로 잇는다. 이렇게 만든 해설은 `tests/fixtures/evals/2026-11-12T1650-web.json`의 `explanation_sha256`과 같다. 파일 형식은 `{원문 ID: {"problem": …, "explanation": …}}`이다.
