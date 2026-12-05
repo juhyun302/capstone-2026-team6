@@ -14,6 +14,7 @@ from aleph.generation import (
     load_prompt,
     validate_candidate_question,
 )
+from aleph.retrieval import for_model, for_record
 from aleph.review import _error, _strict_json, review_candidate
 from aleph.similarity import THRESHOLD, similarity
 
@@ -114,12 +115,12 @@ def _design(complete: Complete, design_input: dict, count: int) -> dict:
 _FIGURE_ERRORS = ("FIGURE_INVALID", "FIGURE_MISMATCH")
 
 
-def _draft(complete: Complete, source: dict, idea: dict, conditions: dict, plans: list,
-           plan: dict) -> dict:
+def _draft(complete: Complete, source: dict, idea: dict, conditions: dict, references: list,
+           plans: list, plan: dict) -> dict:
     """Retry a malformed draft once; a broken figure is retried with the rule it broke."""
     siblings = [other for other in plans if other["id"] != plan["id"]]
     draft_input = {"source_question": source, "solution_idea": idea, "plan": plan,
-                   "sibling_plans": siblings, **conditions}
+                   "sibling_plans": siblings, **conditions, **_examples(references)}
     system = load_prompt("generate_candidate")
     validate = partial(validate_candidate_question, plan=plan)
     drafted = validate(complete(system, json.dumps(draft_input, ensure_ascii=False)))
@@ -130,8 +131,17 @@ def _draft(complete: Complete, source: dict, idea: dict, conditions: dict, plans
     return drafted
 
 
-def _surface_checks(source_problem: str, statements: list, existing: list) -> list:
-    """Flag a later candidate, never the earlier one, when two are nearly the same."""
+def _examples(references: list) -> dict:
+    """Reference questions join only the design and drafting inputs, and only when found."""
+    return {"reference_questions": for_model(references)} if references else {}
+
+
+def _surface_checks(source_problem: str, statements: list, existing: list,
+                    references: list = ()) -> list:
+    """Flag a later candidate, never the earlier one, when two are nearly the same.
+
+    A candidate nearly the same as a reference question is flagged too (AC3).
+    """
     checks, seen = [], list(existing)
     for statement in statements:
         if statement is None:
@@ -139,8 +149,12 @@ def _surface_checks(source_problem: str, statements: list, existing: list) -> li
             continue
         to_source = similarity(source_problem, statement)
         to_sibling = max((similarity(other, statement) for other in seen), default=0.0)
-        checks.append({"source_similarity": to_source, "max_sibling_similarity": to_sibling,
-                       "copy_suspected": max(to_source, to_sibling) >= THRESHOLD})
+        check = {"source_similarity": to_source, "max_sibling_similarity": to_sibling}
+        if references:
+            check["max_reference_similarity"] = max(
+                similarity(reference["statement"], statement) for reference in references)
+        check["copy_suspected"] = max(check.values()) >= THRESHOLD
+        checks.append(check)
         seen.append(statement)
     return checks
 
@@ -152,20 +166,32 @@ def _check_count(count) -> None:
         raise ValueError(f"count must be between 1 and {MAX_CANDIDATES}")
 
 
-def _design_failure(designed: dict, idea: dict) -> dict:
+def _design_failure(designed: dict, idea: dict, found: dict | None) -> dict:
     return {"status": designed["status"], "error_code": designed["error_code"],
-            "reason": designed["reason"], "solution_idea": idea, "candidates": []}
+            "reason": designed["reason"], "solution_idea": idea, "candidates": [],
+            **_reference_record(found)}
+
+
+def _searched(search, request: dict, idea: dict) -> dict | None:
+    """search(request, idea) is the search_reference_questions tool, or None without RAG."""
+    return search(request, idea) if search else None
+
+
+def _reference_record(found: dict | None) -> dict:
+    return {"references": for_record(found)} if found else {}
 
 
 def _draft_and_review(request: dict, source: dict, conditions: dict, idea: dict, plans: list,
                       complete: Complete, workers: int, existing: list,
-                      render_figure=None) -> dict:
+                      render_figure=None, found: dict | None = None) -> dict:
     """Return every planned candidate; only reviewed ones carry a question to show (AC7)."""
+    references = found["references"] if found else []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        drafts = list(pool.map(partial(_draft, complete, source, idea, conditions, plans), plans))
+        drafts = list(pool.map(
+            partial(_draft, complete, source, idea, conditions, references, plans), plans))
     checks = _surface_checks(source["problem"], [
         draft["candidate_question"]["statement"] if draft["status"] == "OK" else None
-        for draft in drafts], existing)
+        for draft in drafts], existing, references)
 
     def review(index):
         if drafts[index]["status"] != "OK":
@@ -196,17 +222,19 @@ def _draft_and_review(request: dict, source: dict, conditions: dict, idea: dict,
     if not any(candidate["review_result"] for candidate in candidates):
         return {"status": "OUTPUT_ERROR", "error_code": candidates[0]["error_code"],
                 "reason": "검토까지 마친 후보가 하나도 없습니다.", "solution_idea": idea,
-                "candidates": candidates}
+                "candidates": candidates, **_reference_record(found)}
     return {"status": "OK", "error_code": None, "reason": None, "solution_idea": idea,
-            "candidates": candidates}
+            "candidates": candidates, **_reference_record(found)}
 
 
 def generate_linked_questions(request: dict, complete: Complete, *, count: int = 3,
-                              workers: int = 3, render_figure=None) -> dict:
+                              workers: int = 3, render_figure=None, search=None) -> dict:
     """Extract the SolutionIdea, then design, draft and review count candidates.
 
     render_figure(figure) -> PNG data URL lets the blind solver see a statement figure; without
     it a candidate with a statement figure stops before review (FIGURE_UNRENDERED).
+    search(request, idea) finds reference questions for design and drafting (RAG); the blind
+    solver and the reviewer never see them.
     """
     _check_count(count)
     source, conditions = check_generation_request(request)
@@ -215,29 +243,34 @@ def generate_linked_questions(request: dict, complete: Complete, *, count: int =
     if extraction["status"] != "OK":
         return {**extraction, "candidates": []}
     idea = extraction["solution_idea"]
+    found = _searched(search, request, idea)
 
-    design_input = {"source_question": source, "solution_idea": idea, "count": count, **conditions}
+    design_input = {"source_question": source, "solution_idea": idea, "count": count, **conditions,
+                    **_examples(found["references"] if found else [])}
     designed = _design(complete, design_input, count)
     if designed["status"] != "OK":
-        return _design_failure(designed, idea)
+        return _design_failure(designed, idea, found)
     return _draft_and_review(request, source, conditions, idea, designed["design"]["plans"],
-                             complete, workers, [], render_figure)
+                             complete, workers, [], render_figure, found)
 
 
 def generate_more_questions(request: dict, solution_idea: dict, existing: list, complete: Complete,
-                            *, count: int = 2, workers: int = 3, render_figure=None) -> dict:
+                            *, count: int = 2, workers: int = 3, render_figure=None,
+                            search=None) -> dict:
     """Add candidates on an extracted SolutionIdea, away from the questions already made."""
     _check_count(count)
     if not existing or len(existing) + count > MAX_TOTAL_CANDIDATES:
         raise ValueError(f"existing and new candidates must total at most {MAX_TOTAL_CANDIDATES}")
     source, conditions = check_generation_request(request)
+    found = _searched(search, request, solution_idea)
 
     design_input = {"source_question": source, "solution_idea": solution_idea, "count": count,
-                    **conditions, "existing_questions": list(existing)}
+                    **conditions, "existing_questions": list(existing),
+                    **_examples(found["references"] if found else [])}
     designed = _design(complete, design_input, count)
     if designed["error_code"] == "SCOPE_CONFLICT":
         designed = {**designed, "error_code": "NO_MORE_DESIGNS", "reason": _NO_MORE_REASON}
     if designed["status"] != "OK":
-        return _design_failure(designed, solution_idea)
+        return _design_failure(designed, solution_idea, found)
     return _draft_and_review(request, source, conditions, solution_idea, designed["design"]["plans"],
-                             complete, workers, list(existing), render_figure)
+                             complete, workers, list(existing), render_figure, found)

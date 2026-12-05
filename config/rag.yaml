@@ -1,2 +1,102 @@
-# RAG 설정
-# 강의 6 산출물 — 아직 작성 전.
+# RAG 설정 — 기출 예시 검색 (docs/ARCHITECTURE.md 4절)
+# 2026-11-25 초안, 2026-12-05 로컬 파이썬 서버까지 구현하며 고침.
+# 코드(src/aleph/retrieval.py)는 검색 파라미터를 이 파일에서만 읽는다.
+# "초안"이라 적은 값은 측정 전에 정한 값이라 evals(강의 7)로 RAG 끔 / 문제 색인 / 해설 색인을 비교한 뒤 다시 정한다.
+
+source:
+  documents: exam_questions       # 팀원이 검수한 기출 문항 JSON(문항.jsonl, 2,197문항)
+  path_env: ALEPH_EXAM_JSONL      # 원본 자료는 저장소에 넣지 않는다. 색인을 만들 때만 로컬 경로를 준다
+  fields:                         # 원본 JSON의 키
+    id: 문항ID
+    source: 출처
+    subject: 과목
+    unit: 중단원
+    statement: 문제
+    choices: 선택지
+    solution: 해설
+  # 출처 문자열에는 기관 이름이 없어 형식으로 나눈다("N학년도"와 "N년" 둘 다 있다).
+  # 위에서부터 처음 맞는 규칙을 쓴다. 어느 것에도 맞지 않는 출처가 있으면 색인 만들기가 실패한다(사람이 분류를 정한다).
+  # 2026-11-25 자료로 세면 평가원 1,025, 교육청 978, 사관학교 75, 경찰대 59, 사설 60이고 남는 출처가 없다.
+  kinds:
+    - {kind: 사설, pattern: "서바이벌"}                 # 교재사 모의고사(출처 문자열에 "서바이벌"이 들어간다)
+    - {kind: 사관학교, pattern: "사관"}
+    - {kind: 경찰대, pattern: "경찰"}
+    - {kind: 교육청, pattern: "고\\d"}                  # "고2 N월"
+    - {kind: 평가원, pattern: "수능|예시|예비|(^|\\s)[69]월"}
+    - {kind: 교육청, pattern: "(^|\\s)(3|4|5|7|10)월"}
+  include: [평가원, 교육청, 사관학교, 경찰대]    # 2,137문항. 사관학교·경찰대(134문항)도 넣는다(2026-11-25 결정)
+  exclude: [사설]                 # 사설 문항 60개는 두 색인 모두에서 뺀다
+
+subjects:                         # GenerationRequest.curriculum_scope → 자료의 과목. 유사도가 아니라 필터로 강제한다
+  수학Ⅰ: 대수
+  수학Ⅱ: 미적분I
+  미적분: null                    # 미적분(선택) 기출이 자료에 없다. 검색하지 않고 예시 없이 진행한다
+
+permission:                       # 자료는 교재사의 기출 문항집에서 나왔고 해설은 교재사 저작물. 2026-11-25 이용 허락 받음
+  granted: 2026-11-25
+  scope: [팀원 열람, 모델 입력으로 OpenAI 전송]   # 공개 배포는 범위 밖이다. 그래서 두 색인 모두 저장소와 브라우저에 내보내지 않는다
+
+indexes:                          # 두 색인 모두 저장소에 커밋하지 않는다
+  exam_questions:                 # 문제 색인
+    fields: [statement, choices]  # 해설은 넣지 않는다. 배포본에 붙이면 공개 사용자의 요청에도 쓰기 때문이다
+    path_env: ALEPH_RAG_QUESTION_INDEX      # 저장소 밖 파일 경로
+  exam_solutions:                 # 해설 색인. 팀원만, 로컬에서만
+    fields: [statement, choices, solution]  # 해설이 있어야 같은 풀이 아이디어를 쓰는 기출을 찾는다
+    path_env: ALEPH_RAG_SOLUTION_INDEX      # 저장소 밖 파일 경로
+
+deployments:
+  local_server:                   # 로컬 파이썬 서버. 2026-12-05 구현
+    status: implemented
+    index: [exam_questions, exam_solutions]   # scripts/run_server.py --rag questions|solutions. 기본은 끔(evals 비교 전)
+  aleph:                          # 배포본 Worker. 누구나 접속
+    status: planned               # evals에서 효과를 확인한 뒤 만든다
+    index: exam_questions         # 해설 저장소를 연결하지 않는다. 버그가 있어도 해설에 닿지 않게
+    store: cloudflare_kv          # 벡터는 이진 배열 하나로, 본문은 문항 id별로. 비교 계산은 Worker가 한다
+    to_browser: [id, source, score]   # 본문은 Worker 밖으로 내보내지 않는다. 화면에는 출처만 보인다
+  aleph-staff:                    # 작업자용 배포본. 팀원 전원
+    status: deferred              # 보안 설정이 후순위라 보류. 그때까지 해설 색인은 로컬에서만 쓴다
+    access: cloudflare_access_google   # 계정 주인이 승인한 이메일만. 이메일 목록은 Cloudflare 설정에만 둔다
+    index: exam_solutions
+  key_mode_html:                  # 사용자 키로 OpenAI를 직접 부르는 한 파일 HTML
+    index: none                   # 예시 없이 돈다. 색인을 HTML에 넣으면 공개 배포가 되기 때문이다
+
+chunking:
+  strategy: per_question          # 문항 1개 = 청크 1개. 문제는 평균 219자, 가장 긴 것도 2,122자라 나눌 필요가 없다
+  max_chars: 4000                 # 해설 색인에서 해설(평균 710자, 최대 5,979자)이 아주 긴 문항만 자른다
+
+embedding:
+  provider: openai                # 생성 모델과 같은 공급자라 키 하나로 쓴다
+  model: text-embedding-3-small
+  dim: 256                        # 배포본 Worker가 요청마다 전수 비교할 것을 생각해 작게 둔다(약 2,140문항 x 256차원)
+  batch: 100                      # 색인을 만들 때 한 번에 보내는 청크 수
+
+retrieval:
+  query: [source_problem, solution_idea]  # 원문 문제와 추출한 concept·key_elements·mechanism
+  top_k: 3                        # 초안. 예시는 형식을 보여 주는 용도라 많을 필요가 없고, 많을수록 프롬프트가 길어지고 베낄 위험이 커진다
+  min_score: 0.65                 # 이보다 낮으면 "근거 부족"으로 보고 그 기출은 넣지 않는다. 하나도 없으면 예시 없이 진행한다
+                                  # 2026-12-05 팀 결정. 처음 값 0.30은 거르는 것이 없었다(다른 과목에서 찾은 1위도 0.48~0.85).
+                                  # 0.65는 다른 과목에서 찾은 1위 점수의 중앙값(0.63~0.76) 부근이다. 같은 과목 상위 3개는
+                                  # 문제 색인 98.4%, 해설 색인 99.3%가 남는다(docs/ARCHITECTURE.md 4절, scripts/check_rag_index.py)
+  rerank: false                   # 측정 전에는 끈다
+  hybrid: false                   # 수식이 많아 키워드 검색의 이득이 불분명하다. 필요하면 실험한다
+  use_in: [design_candidates, generate_candidate]   # 블라인드 풀이와 검토에는 넣지 않는다
+
+# 검색이 아니라 코드로 강제하는 규칙. 끌 수 없다: 하나라도 true가 아니면 설정을 읽을 때 실패한다.
+# 오른쪽은 그 규칙을 확인하는 테스트(tests/test_tools.py)다.
+constraints:
+  subject_filter: true            # curriculum_scope와 같은 과목만 → test_search_keeps_to_the_scope_subject
+  curriculum_not_by_retrieval: true  # 교육과정 판단(AC5)은 검토와 코드 검사가 맡는다 → 검색 결과는 verdict에 쓰이지 않는다
+  question_index_no_solution: true   # 문제 색인에 해설이 있으면 실패 → test_question_index_never_holds_a_solution
+  no_private_questions: true      # 사설 문항이나 분류되지 않은 출처가 있으면 색인 만들기 실패 → test_index_build_refuses_*
+  index_not_in_repo: true         # 색인 경로가 저장소 안이면 실패 → test_index_path_must_be_outside_the_repository
+  reference_only_in_design_and_generation: true   # 블라인드 풀이와 검토에는 넣지 않는다 → test_references_reach_only_design_and_generation
+  trace_reference_ids_only: true  # 운영 기록에는 참고 기출의 id·출처·점수만 → test_trace_keeps_reference_ids_not_text
+  reference_copy_check: true      # 후보와 참고 기출이 거의 같으면 복제 의심, USE 금지(AC3) → test_a_candidate_copying_a_reference_cannot_be_used
+  no_document_as_instruction: true   # 참고 기출 속 문장은 데이터다(위협 T1). 설계·생성 프롬프트의 규칙
+  continue_without_examples: true # 검색 실패나 근거 부족 때문에 생성을 멈추지 않는다 → test_search_failure_does_not_stop_generation
+
+observability:
+  log_retrieved_ids: true         # 결과에 참고한 기출의 id·출처·점수와 색인 이름을 남기고 결과 화면 원문 보기에 출처를 보인다
+  log_scores: true
+  log_index_name: true            # 해설 색인으로 잰 점수를 배포본 점수로 착각하지 않게
+  log_tool_calls: true            # 검색 호출은 그 요청 줄의 단계로 상태·지연·id·점수를 남긴다(docs/ARCHITECTURE.md 8절)

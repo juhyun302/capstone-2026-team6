@@ -91,7 +91,11 @@ function Candidate({ index, candidate, busy, onDecide, onUndo }: { index: number
         <Fold id={`rev-${candidate.id}`} open={openReview}>
           <div className="cand__review">
             <p className="cand__checks">{checksSentence(review)}</p>
-            {candidate.surface_check?.copy_suspected && <p className="cand__checks">원문이나 다른 후보와 문장이 거의 같습니다.</p>}
+            {candidate.surface_check?.copy_suspected && (
+              <p className="cand__checks">
+                {candidate.surface_check.max_reference_similarity === undefined ? '원문이나 다른 후보와 문장이 거의 같습니다.' : '원문, 다른 후보, 참고한 기출 중 하나와 문장이 거의 같습니다.'}
+              </p>
+            )}
             {/* a person's decision carries a stock reason; only the AI's own reason says anything */}
             {review.reviewer_type === 'AI' && <MathText text={review.reason} className="cand__reason" />}
             {review.reviewer_type !== 'AI' && candidate.ai_review_result && (

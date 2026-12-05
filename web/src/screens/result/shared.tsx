@@ -108,6 +108,22 @@ export function SourceDialog({ ref, result }: { ref: RefObject<HTMLDialogElement
           </ol>
           <p>{idea.mechanism}.</p>
         </div>
+        {result.references && (
+          <div className="sheet__idea">
+            <h3>참고한 기출 ({result.references.index === 'exam_solutions' ? '해설 색인' : '문제 색인'})</h3>
+            {result.references.items.length ? (
+              <ol>
+                {result.references.items.map((r) => (
+                  <li key={r.id}>
+                    {r.source} · {r.score.toFixed(2)}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>{result.references.skipped}</p>
+            )}
+          </div>
+        )}
       </div>
     </dialog>
   )
