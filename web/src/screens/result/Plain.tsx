@@ -28,6 +28,9 @@ export function PlainView({ result }: { result: GenerationResult }) {
     <article className="sheet">
       <ResultHead onOpenSource={() => dialog.current?.showModal()} />
       <SourceDialog ref={dialog} result={result} />
+      {!!result.reference_copy_notices?.length && (
+        <p className="lead" role="status">{result.reference_copy_notices.join(' ')}</p>
+      )}
       <section className="sheet__candidates" aria-label="후보 문항">
         {candidates.map((c, i) => (
           <motion.div key={c.id} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.42, delay: 0.08 * i, ease: [0.23, 1, 0.32, 1] }}>

@@ -97,6 +97,8 @@ def _result_record(job: _Job, output: dict) -> dict:
         "solution_idea": output["solution_idea"],
         "candidates": [_shown(c) for c in output["candidates"] if c["review_result"]],
         **({"references": output["references"]} if "references" in output else {}),
+        **({"reference_copy_notices": output["reference_copy_notices"]}
+           if "reference_copy_notices" in output else {}),
     }
 
 
@@ -273,6 +275,8 @@ def create_app(complete: Complete, *, count: int = 3, workers: int = 3,
                 if candidate["review_result"]:
                     number += 1
                     result["candidates"].append({**_shown(candidate), "id": f"p{number}"})
+            if "reference_copy_notices" in output:
+                result.setdefault("reference_copy_notices", []).extend(output["reference_copy_notices"])
             return result_id
 
         threading.Thread(target=_run, args=(job, generate, keep, recorder), daemon=True).start()
