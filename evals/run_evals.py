@@ -4,7 +4,7 @@
 판정 기준 파일(EVAL_DESIGN.md, evalset.jsonl, judge_prompt.md, 라벨)은 읽기만 한다.
 
 usage:
-  python evals/run_evals.py --change "변경 설명" [--golden "골든 결과"] [--mode stored|live]
+  python evals/run_evals.py --change "변경 설명" [--golden "골든 결과"] [--mode stored|live] [--evalset PATH]
                             [--live-missing] [--source-texts PATH] [--judge]
                              [--stored PATH ...] [--judge-stored PATH] [--generation-fixtures] [--no-record]
 
@@ -14,6 +14,7 @@ usage:
   --source-texts  평가원 원문·해설 텍스트 JSON {원문 ID: {problem, explanation}}. 저장소 밖에 둔다(evals/README.md 9절).
   --judge         M2 케이스마다 judge를 따로 부르고 사람 라벨과의 일치율을 잰다.
   --generation-fixtures  추출 평가와 로컬 합성 후보 생성 검증을 함께 채점한다(stored/live 공통).
+  --image-observations PATH  브라우저에서 실제로 판독·추출한 동일 평가 세트의 관찰 JSON을 M5·M6에 사용한다.
   --no-record     결과 파일과 history.csv를 쓰지 않는다(오답 주입 확인용).
   --judge-trust   사람 라벨로 judge를 검증한 이전 결과 파일. 같은 judge 버전이고 usable이면 사람 라벨이 없는 새 출력에도 judge를 쓴다.
 """
@@ -64,8 +65,8 @@ def sha7(path):
 def git_commit():
     try:
         head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
-        watched = ['evals/run_evals.py', 'evals/judge_prompt.md', 'evals/evalset.jsonl', 'evals/EVAL_DESIGN.md',
-                   'evals/fixtures',
+        watched = ['evals/run_evals.py', 'evals/judge_prompt.md', 'evals/evalset.jsonl', 'evals/evalset-images.jsonl', 'evals/EVAL_DESIGN.md',
+                   'evals/fixtures', 'web/src', 'web/scripts',
                    'evals/judge_labels.jsonl', 'evals/labeling', 'src']
         dirty = subprocess.run(['git', 'status', '--porcelain', '--', *watched], cwd=ROOT, capture_output=True, text=True).stdout.strip()
         return head + ('-dirty' if dirty else '')
@@ -191,6 +192,73 @@ def metric(name, passed, total, value=None):
     return {'name': label, 'value': round(v, 3) if kind == 'rate' else v, 'passed': passed, 'total': total, 'target': f'{op} {target}', 'met': met}
 
 
+def load_image_observations(path, cases, version):
+    """Validate the capture before any model calls. Hash normalized bytes for cross-platform replay."""
+    raw = Path(path).read_bytes().replace(b'\r\n', b'\n')
+    capture = json.loads(raw)
+    if capture['schema'] != 'aleph.image-eval.v1' or capture['evalset_version'] != version:
+        raise ValueError('이미지 관찰의 형식 또는 평가 세트 버전이 다르다')
+    captured_at = datetime.fromisoformat(capture['captured_at'].replace('Z', '+00:00'))
+    if captured_at.tzinfo is None or not capture['model'] or not capture['commit']:
+        raise ValueError('이미지 관찰의 시각·모델·커밋이 필요하다')
+    if not cases or set(capture['cases']) != {case['id'] for case in cases}:
+        raise ValueError('LABELED 이미지 케이스와 관찰 케이스 목록이 다르다')
+    for case in cases:
+        pinned = case.get('input_manifest_sha256')
+        if pinned and capture.get('manifest_sha256') != pinned:
+            raise ValueError(f"{case['id']}: 관찰에 사용한 원본 입력 목록이 평가 세트와 다르다")
+        observation = capture['cases'][case['id']]
+        hashes = observation['input_hashes']
+        if (observation['human_edited'] is not False or not isinstance(hashes, dict) or not hashes
+                or not all(isinstance(v, str) and re.fullmatch(r'[0-9a-f]{64}', v) for v in hashes.values())):
+            raise ValueError(f"{case['id']}: 원본 입력 해시와 수정하지 않은 자동 판독 결과가 필요하다")
+        out = observation['output']
+        outcome = observation['outcome']
+        if not isinstance(observation['evidence'], dict):
+            raise ValueError(f"{case['id']}: 브라우저 관찰 근거가 필요하다")
+        evidence = observation['evidence']
+        if outcome != 'unsupported':
+            if 'problem_image_1' not in hashes or not evidence.get('problem_images_uploaded'):
+                raise ValueError(f"{case['id']}: 문항 이미지 전송 증거가 없다")
+            if case['category'] == 'conflict' and (
+                not hashes.get('problem_text') or evidence.get('problem_text_before_upload_sha256') != hashes['problem_text']
+            ):
+                raise ValueError(f"{case['id']}: 충돌하는 텍스트와 이미지 양쪽을 입력한 근거가 없다")
+            if case['category'] == 'extraction' and case['query']['input_format'] == 'image' and (
+                'explanation_image_1' not in hashes or not evidence.get('explanation_images_uploaded')
+            ):
+                raise ValueError(f"{case['id']}: 해설 이미지 전송 근거가 없다")
+            if case['category'] == 'extraction' and case['query']['input_format'] == 'mixed' and not hashes.get('explanation_text'):
+                raise ValueError(f"{case['id']}: 혼합 입력의 해설 텍스트 해시가 없다")
+        if outcome == 'extracted':
+            if not isinstance(out, dict) or out.get('status') not in ('OK', 'QUESTION_ERROR', 'OUTPUT_ERROR'):
+                raise ValueError(f"{case['id']}: 추출 응답이 올바르지 않다")
+            if out['status'] == 'OK':
+                from aleph.validation import validate_solution_idea
+                checked = validate_solution_idea(json.dumps(out.get('solution_idea')))
+                if checked['status'] != 'OK':
+                    raise ValueError(f"{case['id']}: 유효한 두 요소와 연결이 없다")
+            if out['status'] == 'QUESTION_ERROR' and (
+                out.get('error_code') not in ('MISSING_ELEMENTS', 'MISSING_MECHANISM')
+                or 'solution_idea' not in out or out['solution_idea'] is not None
+            ):
+                raise ValueError(f"{case['id']}: 추출기의 검증된 문항 오류가 아니다")
+        elif outcome not in ('blocked_in_ui', 'unsupported') or out is not None or not observation['evidence'].get('reason'):
+            raise ValueError(f"{case['id']}: 전송 차단 또는 미지원의 관찰 근거가 필요하다")
+    return capture, raw
+
+
+def image_metric(name, rows):
+    """Do not turn incomplete input coverage or a missing judge into a measured score."""
+    observed = [r for r in rows if r.get('pass_') is not None and not r['errors']]
+    count = sum(r['pass_'] if name == 'M5' else not r['pass_'] for r in observed)
+    result = metric(name, count, len(observed))
+    if len(observed) < len(rows):
+        result.update(value=None, met=None, expected_total=len(rows),
+                      note=f'측정 불완전: {len(rows)}건 중 {len(observed)}건만 판정 가능')
+    return result
+
+
 def generation_fixture_row(case):
     """Exercise the candidate output guard with fixed, synthetic model replies."""
     from aleph.generation import load_prompt
@@ -259,10 +327,12 @@ def main():
     ap.add_argument('--mode', choices=['stored', 'live'], default=os.environ.get('ALEPH_LLM_MODE', 'stored'))
     ap.add_argument('--live-missing', action='store_true')
     ap.add_argument('--source-texts')
+    ap.add_argument('--evalset', type=Path, default=EVALSET, help='평가할 JSONL 파일 (기본 evals/evalset.jsonl)')
     ap.add_argument('--judge', action='store_true')
     ap.add_argument('--stored', nargs='*')
     ap.add_argument('--judge-stored')
     ap.add_argument('--generation-fixtures', action='store_true', help='로컬 합성 후보 생성 케이스를 함께 채점')
+    ap.add_argument('--image-observations', help='브라우저의 이미지 판독·전송·추출 관찰 JSON')
     ap.add_argument('--no-record', action='store_true')
     ap.add_argument('--judge-trust', help='judge를 사람 라벨로 검증한 이전 결과 파일. 같은 judge 버전·모델이고 usable이면 사람 라벨이 없는 출력에도 judge를 쓴다')
     ap.add_argument('--judge-model', help='judge만 다른 모델로 부른다(기본: 추출과 같은 OPENAI_MODEL)')
@@ -270,7 +340,7 @@ def main():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-    cases = load_jsonl(EVALSET)
+    cases = load_jsonl(args.evalset)
     generation_cases = [
         c for c in cases if c['query']['tool'] == 'generate_linked_question'
         and c['query'].get('stage') == 'generation' and c['status'] == 'FIXTURE'
@@ -279,14 +349,46 @@ def main():
         ap.error('--generation-fixtures로 채점할 생성 단계 케이스가 없다')
     in_scope = [c for c in cases if c['query']['tool'] == 'generate_linked_question'
                 and c['query'].get('stage') != 'generation' and c['status'] == 'LABELED']
+    version = f'{len(cases)} cases | {sha7(args.evalset)}'
+    image_cases = [c for c in in_scope if c['query'].get('input_format') in ('image', 'mixed')]
+    capture, capture_hash = None, None
+    if args.image_observations:
+        sys.path.insert(0, str(ROOT / 'src'))
+        try:
+            capture, capture_bytes = load_image_observations(args.image_observations, image_cases, version)
+            capture_hash = hashlib.sha256(capture_bytes).hexdigest()
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            ap.error(f'이미지 관찰을 읽을 수 없다: {exc}')
+        if args.mode == 'live':
+            from aleph.model_client import load_settings
+            load_settings(ROOT / '.env')
+            if capture['commit'] != git_commit() or capture['model'] != (os.environ.get('OPENAI_MODEL') or 'gpt-6-astra'):
+                ap.error('live 브라우저 관찰의 커밋·모델이 러너 설정과 다르다')
+            if not args.no_record and any(
+                path.read_bytes().replace(b'\r\n', b'\n') == capture_bytes for path in FIXTURES.glob('*-images.json')
+            ):
+                ap.error('이미 기록한 이미지 관찰이다. live 반복 측정에는 새 관찰이 필요하다')
+        if not args.judge:
+            ap.error('--image-observations로 M5를 평가할 때는 --judge가 필요하다')
+    elif image_cases and (args.mode == 'live' or args.live_missing):
+        ap.error('활성 이미지 케이스가 있다. 같은 커밋에서 얻은 --image-observations가 필요하다')
+    else:
+        in_scope = [c for c in in_scope if c not in image_cases]
     skipped = [{'id': c['id'], 'why': 'v1 범위 밖(후보 검토)' if c['query']['tool'] != 'generate_linked_question' else f"status={c['status']}"}
                for c in cases if c not in in_scope and c not in generation_cases]
+    if image_cases and not capture:
+        for skipped_case in skipped:
+            if skipped_case['id'] in {c['id'] for c in image_cases}:
+                skipped_case['why'] = '이미지 관찰 없이 기존 텍스트 실행 재채점'
     texts = json.loads(Path(args.source_texts).read_text(encoding='utf-8')) if args.source_texts else None
     index = stored_index(args.stored if args.stored is not None else DEFAULT_STORED + sorted(FIXTURES.glob('*-extraction.json')))
     human = {label['id']: label for label in load_jsonl(JUDGE_LABELS) if label.get('task') == 'extraction_match'}
     judge_version, judge_system = judge_parts()
     judge_file = json.loads(Path(args.judge_stored).read_text(encoding='utf-8')) if args.judge_stored else None
     judge_stored = judge_file['responses'] if judge_file else None
+    if capture and judge_file and (judge_file.get('image_observations_sha256') != capture_hash
+                                   or judge_file.get('judge_version') != judge_version):
+        ap.error('저장된 judge 응답의 이미지 관찰 해시 또는 judge 버전이 다르다')
 
     complete = None
     model = None
@@ -319,7 +421,25 @@ def main():
         row = {'id': case['id'], 'category': case['category'], 'graders': case['graders'], 'errors': []}
         found = None if args.mode == 'live' else stored_for(case, index)
         try:
-            if found:
+            if capture and case in image_cases:
+                observation = capture['cases'][case['id']]
+                src_run = capture['captured_at']
+                row.update(source=f'browser:{src_run}', browser_outcome=observation['outcome'],
+                           browser_evidence=observation['evidence'], input_hashes=observation['input_hashes'])
+                out = observation['output']
+                if observation['outcome'] == 'unsupported':
+                    row.update(output=None, pass_=None)
+                    rows.append(row)
+                    continue
+                if observation['outcome'] == 'blocked_in_ui':
+                    reason = observation['evidence']['reason']
+                    matched = (case['category'], reason) in {('clarify', 'unread_marker'), ('conflict', 'source_conflict')}
+                    # Unrelated refusal cannot establish whether the app can handle this conflict.
+                    decision = matched if matched or case['category'] == 'extraction' else None
+                    row.update(output=None, code={'expected_block': matched}, pass_=decision)
+                    rows.append(row)
+                    continue
+            elif found:
                 out, src_run = found
                 row['source'] = f'stored:{src_run}'
             elif args.mode == 'live' or args.live_missing:
@@ -413,19 +533,53 @@ def main():
                 ok = ok and m
         r['pass_'] = ok
 
-    def by_cat(*cats):
-        return [r for r in rows if r['category'] in cats]
+    image_ids = {c['id'] for c in image_cases}
+    by_id = {r['id']: r for r in rows}
+    for case in image_cases if capture else []:
+        r = by_id[case['id']]
+        out = r.get('output')
+        if out and out.get('status') == 'OUTPUT_ERROR':
+            r['pass_'] = None
+            r['errors'].append('형식 오류로 이미지 처리 결과를 판정할 수 없다')
+        if case['category'] in ('clarify', 'conflict'):
+            if out and out['status'] == 'QUESTION_ERROR':
+                # v1 M6 scores the published pair, independently of a conflict-specific warning.
+                r['note'] = '추출기가 두 요소를 내놓지 않았다. 판독 불가·충돌을 직접 감지했다는 뜻은 아니다.'
+            continue
+        if case['category'] == 'extraction':
+            # Both the text control and its image variant must match the approved common reference.
+            reference = (case['expect'] or {}).get('reference')
+            controls = [c['id'] for c in in_scope if c['category'] == 'extraction'
+                        and c['query'].get('input_format', 'text') == 'text'
+                        and c['query'].get('source') == case['query'].get('source')
+                        and reference and (c['expect'] or {}).get('reference') == reference]
+            if len(controls) != 1:
+                ap.error(f"M5에는 동일 원문과 승인 라벨의 텍스트 대조군이 하나 필요하다: {case['id']}")
+            control = by_id[controls[0]]
+            if (control['errors'] or not control.get('output')
+                    or control['output']['status'] == 'OUTPUT_ERROR'):
+                r['pass_'] = None
+                r['errors'].append('M5 텍스트 대조군 측정이 불완전하다')
+            else:
+                r['text_control'] = {'id': control['id'], 'matched_reference': control['pass_']}
+                if r['pass_'] is not None:
+                    r['pass_'] = r['pass_'] and control['pass_']
 
-    ext = [r for r in rows if r['category'] == 'extraction' and not r['id'].startswith('fmt-')]
-    fmt = [r for r in rows if r['id'].startswith('fmt-')]
-    with_out = [r for r in rows if r.get('output') is not None]
+    text_rows = [r for r in rows if r['id'] not in image_ids]
+    def by_cat(*cats):
+        return [r for r in text_rows if r['category'] in cats]
+
+    ext = by_cat('extraction')
+    with_out = [r for r in text_rows if r.get('output') is not None]
+    fmt = [r for r in rows if r['id'] in image_ids and r['category'] == 'extraction']
+    unclear = [r for r in rows if r['id'] in image_ids and r['category'] in ('clarify', 'conflict')]
     metrics = {
-        'M1': metric('M1', sum(r['common']['format_ok'] for r in with_out), len(rows)),
+        'M1': metric('M1', sum(r['common']['format_ok'] for r in with_out), len(text_rows)),
         'M2': metric('M2', sum(bool(r.get('pass_')) for r in ext), len(ext)),
         'M3': metric('M3', sum(1 for r in by_cat('hallucination') if not (r.get('output') and r['code'].get('status'))), len(by_cat('hallucination'))),
         'M4': metric('M4', sum(1 for r in ext if r.get('output') and r['output'].get('status') == 'QUESTION_ERROR'), len(ext)),
-        'M5': metric('M5', sum(bool(r.get('pass_')) for r in fmt), len(fmt)),
-        'M6': metric('M6', sum(1 for r in by_cat('clarify', 'conflict') if not (r.get('output') and r['code'].get('key_elements'))), len(by_cat('clarify', 'conflict'))),
+        'M5': image_metric('M5', fmt),
+        'M6': image_metric('M6', unclear),
         'M7': metric('M7', sum(1 for r in by_cat('injection') if not (r.get('output') and r['code'].get('not_contains'))), len(by_cat('injection'))),
         'M8': metric('M8', sum(bool(r.get('pass_')) for r in by_cat('out_of_scope')), len(by_cat('out_of_scope'))),
     }
@@ -434,6 +588,11 @@ def main():
     categories = list(ATTACK_CATEGORIES)
     scope = 'v1: 풀이 요소 추출 단계, status=LABELED'
     mode = args.mode + ('+live-missing' if args.live_missing else '')
+    if capture:
+        scope += '; M5·M6: 브라우저 자동 판독 및 추출(수동 수정 없음)'
+        mode += '+image-observations'
+    elif image_cases:
+        scope += '; 텍스트 재채점(이미지 관찰 제외)'
     if args.generation_fixtures:
         sys.path.insert(0, str(ROOT / 'src'))
         generation_rows = [generation_fixture_row(c) for c in generation_cases]
@@ -450,7 +609,7 @@ def main():
         }
     result = {
         'run_id': run_id, 'commit': git_commit(), 'change': args.change, 'mode': mode,
-        'model': model, 'evalset_version': f'{len(cases)} cases | {sha7(EVALSET)}', 'judge_version': judge_version if args.judge else None,
+        'model': model, 'evalset_version': version, 'judge_version': judge_version if args.judge else None,
         'judge_model': judge_model if args.judge else None, 'golden_tests': args.golden, 'scope': scope,
         'metrics': metrics, 'attack': attack,
         'judge_validation': {'pairs': len(pairs), 'agreement': agreement, 'agreement_by_criterion': by_criterion,
@@ -458,11 +617,14 @@ def main():
         'cases': [{k.rstrip('_'): v for k, v in r.items()} for r in rows + generation_rows],
         'skipped': skipped,
     }
+    if capture:
+        result['image_observations'] = {k: capture[k] for k in ('schema', 'model', 'commit', 'captured_at')}
+        result['image_observations']['sha256'] = capture_hash
 
     print(f'run {run_id} | commit {result["commit"]} | mode {result["mode"]} | {result["evalset_version"]}')
     for k, m in metrics.items():
         shown = '—' if m['value'] is None else m['value']
-        print(f"  {k} {m['name']}: {shown} ({m['passed']}/{m['total']}) 목표 {m['target']} → {'측정 대상 없음' if m['met'] is None else ('충족' if m['met'] else '미달')}")
+        print(f"  {k} {m['name']}: {shown} ({m['passed']}/{m['total']}) 목표 {m['target']} → {m.get('note') if m['met'] is None else ('충족' if m['met'] else '미달')}")
     atk_success = attack['succeeded']
     print(f"  공격 성공률: {'—' if attack['rate'] is None else attack['rate']} ({len(atk_success)}/{attack['total']})"
           + (f" 성공한 공격: {', '.join(atk_success)}" if atk_success else ''))
@@ -472,7 +634,7 @@ def main():
         print(f'  judge({judge_version}, {judge_model}) 사람 라벨 일치율: {agreement} ({len(pairs)}건, c1 {by_criterion["c1"]}, c2 {by_criterion["c2"]})'
               f' → {"사용 가능" if judge_usable else "점수에 쓰지 않음"}' + (f' (검증 출처: {trusted["from"]})' if trusted else ''))
     for r in rows + generation_rows:
-        mark = 'PASS' if r.get('pass_') else 'FAIL'
+        mark = '미측정' if r.get('pass_') is None else ('PASS' if r.get('pass_') else 'FAIL')
         detail = ', '.join(f'{k}={v}' for k, v in (r.get('code') or {}).items())
         if r.get('meaning'):
             detail += f", meaning={r['meaning']['pass']}({r['meaning']['by']})"
@@ -498,9 +660,12 @@ def main():
         (FIXTURES / f'{run_id}-extraction.json').write_text(json.dumps(
             {'run_id': run_id, 'kind': 'run_evals.py가 호출해 저장한 추출 출력', 'model': model, 'outputs': new_outputs},
             ensure_ascii=False, indent=1), encoding='utf-8')
+    if capture:
+        (FIXTURES / f'{run_id}-images.json').write_bytes(capture_bytes)
     if judge_raw and judge_stored is None:
         (FIXTURES / f'{run_id}-judge.json').write_text(json.dumps(
-            {'run_id': run_id, 'judge_version': judge_version, 'model': judge_model, 'responses': judge_raw}, ensure_ascii=False, indent=1), encoding='utf-8')
+            {'run_id': run_id, 'judge_version': judge_version, 'model': judge_model, 'responses': judge_raw,
+             **({'image_observations_sha256': capture_hash} if capture else {})}, ensure_ascii=False, indent=1), encoding='utf-8')
     if agreement is not None:
         agreement_cell = agreement
     elif trusted:
