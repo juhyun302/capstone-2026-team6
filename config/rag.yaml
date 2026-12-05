@@ -88,11 +88,11 @@ constraints:
   curriculum_not_by_retrieval: true  # 교육과정 판단(AC5)은 검토와 코드 검사가 맡는다 → 검색 결과는 verdict에 쓰이지 않는다
   question_index_no_solution: true   # 문제 색인에 해설이 있으면 실패 → test_question_index_never_holds_a_solution
   no_private_questions: true      # 사설 문항이나 분류되지 않은 출처가 있으면 색인 만들기 실패 → test_index_build_refuses_*
-  index_not_in_repo: true         # 색인 경로가 저장소 안이면 실패 → test_index_path_must_be_outside_the_repository
+  index_not_in_repo: true         # 색인 경로가 저장소 안이면 실패(AGENTS 규칙 8) → test_index_path_must_be_outside_the_repository
   reference_only_in_design_and_generation: true   # 블라인드 풀이와 검토에는 넣지 않는다 → test_references_reach_only_design_and_generation
   trace_reference_ids_only: true  # 운영 기록에는 참고 기출의 id·출처·점수만 → test_trace_keeps_reference_ids_not_text
-  reference_copy_check: true      # 후보와 참고 기출이 거의 같으면 복제 의심, USE 금지(AC3) → test_a_candidate_copying_a_reference_cannot_be_used
-  no_document_as_instruction: true   # 참고 기출 속 문장은 데이터다(위협 T1). 설계·생성 프롬프트의 규칙
+  reference_copy_check: true      # 참고 기출과 거의 같은 후보는 USE 금지, 결과·저장에서 제외(AGENTS 규칙 7, AC3) → test_a_candidate_copying_a_reference_cannot_be_used, test_reference_copy_is_absent_from_result
+  no_document_as_instruction: true   # 참고 기출 속 문장은 데이터다(AGENTS 규칙 6, 위협 T1·T4). 설계·생성 프롬프트의 규칙
   continue_without_examples: true # 검색 실패나 근거 부족 때문에 생성을 멈추지 않는다 → test_search_failure_does_not_stop_generation
 
 observability:
