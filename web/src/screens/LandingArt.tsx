@@ -14,7 +14,7 @@ export function LandingArt() {
             <br />
             근거가 붙은 연계문항.
           </h1>
-          <p className="lead">해설 속 두 풀이 요소와 그 연결을 찾아 후보를 만들고, 쓸 수 있는지 왜 그런지를 함께 적습니다.</p>
+          <p className="lead">해설 속 두 풀이 요소와 그 연결을 찾아 후보를 만들고, 쓸&nbsp;수 있는지 왜 그런지를 함께 적습니다.</p>
           <div className="one__actions">
             <Link to="/new" className="btn btn--lg">
               원문 올리기

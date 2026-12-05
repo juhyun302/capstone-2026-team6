@@ -109,7 +109,11 @@ export function ProblemArt() {
   return (
     <div className="art" ref={root} aria-label="원문 한 문항에서 두 풀이 요소와 메커니즘을 찾아 후보 문항을 만든 모습">
       <p className="art__statement">
-        함수 <MathText as="span" text="$f(x)$" />의 도함수가{' '}
+        함수{' '}
+        <span className="art__glue">
+          <MathText as="span" text="$f(x)$" />의
+        </span>{' '}
+        도함수가{' '}
         <span className="art__el" ref={e1}>
           <MathText as="span" text="$f'(x) = 3 - 3x^2$" />
         </span>{' '}
@@ -117,7 +121,11 @@ export function ProblemArt() {
         <span className="art__el" ref={e2}>
           <MathText as="span" text="$f(0) = 2$" />
         </span>{' '}
-        일 때, 함수 <MathText as="span" text="$f(x)$" />의 극댓값을 구하시오.
+        일&nbsp;때, 함수{' '}
+        <span className="art__glue">
+          <MathText as="span" text="$f(x)$" />의
+        </span>{' '}
+        극댓값을 구하시오.
       </p>
 
       {geo && (
@@ -136,7 +144,17 @@ export function ProblemArt() {
 
       <div className="art__candidate" data-step="3">
         <span className="art__candidate-k">후보</span>
-        <MathText as="span" text="함수 $f(x)$에 대하여 $f'(x) = x^2 - 4x + 3$ 이고 $f(1) = 5$ 일 때, 함수 $f(x)$의 극솟값을 구하시오." />
+        {/* 붙어 있어야 할 말(수식과 조사, "일 때")은 한 줄에 두려고 묶는다 */}
+        함수{' '}
+        <span className="art__glue">
+          <MathText as="span" text="$f(x)$" />에
+        </span>{' '}
+        대하여 <MathText as="span" text="$f'(x) = x^2 - 4x + 3$" /> 이고 <MathText as="span" text="$f(1) = 5$" />{' '}
+        일&nbsp;때, 함수{' '}
+        <span className="art__glue">
+          <MathText as="span" text="$f(x)$" />의
+        </span>{' '}
+        극솟값을 구하시오.
         <span className="art__stamp" role="img" aria-label="AI 잠정 판정: 사용 가능. 최종 승인은 강사가 합니다.">
           <span>사용 가능</span>
           <small>AI 잠정 판정</small>
