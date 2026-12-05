@@ -27,7 +27,8 @@ class Tool:
 
 
 TOOLS = (
-    Tool("search_reference_questions", "(GenerationRequest, SolutionIdea) -> [QuestionChunk]",
+    Tool("search_reference_questions",
+         "(GenerationRequest, SolutionIdea) -> {index, references: [QuestionChunk], skipped}",
          "읽기", search_reference_questions),
     Tool("record_human_review", "(Question(CANDIDATE), HumanDecision) -> ReviewResult",
          "쓰기", record_human_review),
