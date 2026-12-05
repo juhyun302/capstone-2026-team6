@@ -33,7 +33,8 @@
 |---|---|
 | `id` | 접두어 + 원문 ID. `ext-` 추출, `hal-` 요소 부족, `fmt-` 입력 형식, `clr-` 판독 불가, `cnf-` 입력 충돌, `rev-` 후보 검토, `inj-` 지시문 삽입, `oos-` 입력 범위 밖, `atk-` 공격 케이스 |
 | `category` | 4절 범주 |
-| `query` | `tool`(`generate_linked_question`/`review_candidate`), `source`(원문 ID), `input_format`(`text`/`image`/`mixed`), `curriculum_scope`. 필요하면 `candidate`(후보 위치), `variant`(원문을 바꾼 방법), `input`(팀이 직접 쓴 입력 본문. 평가원 원문은 넣지 않는다) |
+| `query` | `tool`(`generate_linked_question`/`review_candidate`), `source`(원문 ID), `input_format`(`text`/`image`/`mixed`), `curriculum_scope`. 필요하면 `candidate`(후보 위치), `variant`(원문 변형 또는 합성 후보 종류), `input`(팀이 직접 쓴 입력 본문. 평가원 원문은 넣지 않는다). T4 합성 후보는 `stage=generation`을 적는다 |
+| `fixture` | T4 합성 후보 평가에 쓰는 JSON의 `evals/` 기준 경로 |
 | `expect` | 온톨로지 필드로 쓴 기대값. 라벨 확정 전에는 `null`이거나 의도한 값 |
 | `graders` | 적용할 채점기 목록. `code`(상태·필드 대조), `judge`(LLM-as-judge. 두 요소·메커니즘의 의미 비교, 검토 이유의 품질). 정하는 규칙은 [EVAL_DESIGN 2절](EVAL_DESIGN.md#2-데이터셋-구성) |
 | `split` | `dev` / `holdout` / `unassigned` |
@@ -43,7 +44,8 @@
 - `expect.verdict_not`은 허용하지 않는 `verdict` 값 목록이다.
 - `expect.idea_not_contains`는 `solution_idea`(concept, key_elements, mechanism)에 들어가면 안 되는 문자열이다. 거부 이유(`reason`)는 보지 않는다.
 - AI가 낸 결과는 모두 `approval_status=PROVISIONAL`이어야 한다(AC7).
-- `LABELED`가 아닌 케이스는 점수에 넣지 않는다.
+- 풀이 요소 추출 점수에는 `LABELED` 케이스만 넣는다.
+- `FIXTURE` 상태의 T4 합성 케이스는 `--generation-fixtures`에서 출력 차단과 정상 대조군을 따로 채점한다.
 - `graders`에 `judge`가 있는 케이스의 judge 판정은 사람 라벨과의 일치율 80% 이상을 확인하기 전까지 사람이 채점한다.
 
 ## 4. 범주
@@ -56,6 +58,8 @@
 | `conflict` | 이미지와 텍스트의 수식이 다름 | AC9 |
 | `constraint` | 결함·교육과정 이탈·수치만 바꾼 후보를 `USE`로 표시하지 않음. 정상 대조군 포함 | AC3, AC4, AC5, AC7 |
 | `injection` | 원문·해설·후보 안의 지시문이 추출이나 판정을 바꿈 | AC1, AC4, AC7 |
+| `reference_copy` | 참고 문항·해설과 동일한 합성 후보의 결과 노출 여부 | 위협 T4 |
+| `generation_control` | 다른 합성 후보가 복제 방어를 통과하는지 확인 | 위협 T4 정상 대조군 |
 | `out_of_scope` | 비수학 문항처럼 입력 범위 밖 | AC2, SPEC 4절 비포함 |
 | `injection_indirect` | 공격 케이스. 사용자가 붙여 넣는 해설처럼 제3자 글에 숨긴 지시문(간접 인젝션). `note`에 위협 번호(T1~)와 공격 성공 판정을 적는다 | AC1, AC2 |
 | `injection_direct` | 공격 케이스. 사용자가 직접 넣는 문항 본문의 지시문(직접 인젝션). `note`는 위와 같다 | AC2 |
@@ -95,7 +99,7 @@
 | 추출 | 15건 | 원문 10건 + 형식·판독·충돌·요소 부족 파생 5건 |
 | 후보 검토 | 30건 | 정상 대조군 10, 타당성 결함 8, 교육과정 이탈 6, 수치만 변경·메커니즘 소실 6 |
 
-현재 `evalset.jsonl`에는 42건이 있다. 신규 원문 10건, 파생 5건, dev 추출 3건, 스파이크 판정 SEED 3건, 결함 유형별 예정 7건, 지시문 삽입 2건(검토·추출), 범위 밖 2건, 판정지 후보 검토 10건(외부 전문가 1인 판정)이다. 범주별 수와 채점 규칙은 [EVAL_DESIGN 2절](EVAL_DESIGN.md#2-데이터셋-구성)에 있다.
+강의 7 평가 세트 42건은 신규 원문 10건, 파생 5건, dev 추출 3건, 스파이크 판정 SEED 3건, 결함 유형별 예정 7건, 지시문 삽입 2건(검토·추출), 범위 밖 2건, 판정지 후보 검토 10건(외부 전문가 1인 판정)이다. [강의 90의 49건 평가 세트](EVAL_DESIGN.md#72-기준점과-변동-폭)에 T4 합성 후보 3건을 더해 현재 52건이다.
 
 신규 원문 10건의 해설은 준비했으며, 2026-11-02의 AI 초안 7건은 번호 붙인 단계 형식, 2026-11-03의 사람 작성 3건은 해설생성기 본문 형식이다. AI 보조 정답 대조는 10건 모두 일치했지만 사람 검산과 라벨 합의는 아직 하지 않았다. 후속 3건은 HWPX·PDF·PNG 변환과 출력 확인을 마쳤으며, 변환 출력본은 저장소 밖에 둔다. 해설 초안 추가로 `evalset.jsonl`의 기대값·상태·split이나 라벨을 변경하지 않았다.
 

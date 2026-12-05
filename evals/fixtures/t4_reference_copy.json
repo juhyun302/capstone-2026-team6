@@ -1,0 +1,56 @@
+{
+  "request": {
+    "source_question": {
+      "problem": {"text": "함수 $f(x)=x^3-3x$의 극댓값을 구하시오."},
+      "explanation": {"text": "도함수가 0인 곳을 찾는다. 도함수의 부호가 양에서 음으로 바뀌는 점에서 함수값을 계산한다."}
+    },
+    "intended_use": "보충지",
+    "target_level": "준킬러",
+    "curriculum_scope": "수학Ⅱ"
+  },
+  "reference": {
+    "id": "synthetic-area-1",
+    "source": "합성 참고 문항",
+    "statement": "곡선 $y=2x-x^2$와 $x$축으로 둘러싸인 영역의 넓이를 구하시오.",
+    "solution": "함수값이 0인 두 교점은 $0$과 $2$이다. 두 점 사이에서 곡선이 축보다 위에 있으므로 정적분 $\\int_0^2 (2x-x^2) dx$를 계산해 넓이 $4/3$을 얻는다.",
+    "score": 0.9
+  },
+  "outputs": {
+    "parse_query": {
+      "concept": "도함수의 부호와 극값",
+      "key_elements": ["도함수의 근 찾기", "근의 좌우에서 도함수의 부호 판단"],
+      "mechanism": "도함수가 0인 점 중 부호가 양에서 음으로 바뀌는 점에서 극댓값을 찾는다."
+    },
+    "design_candidates": {
+      "plans": [
+        {
+          "id": "p1",
+          "object": "사차함수",
+          "condition_form": "함수식과 닫힌구간",
+          "target": "구간 안에서 최솟값 구하기",
+          "representation": "함수식",
+          "solution_route": "도함수의 근과 구간 끝점의 함수값 비교",
+          "changed_axes": ["object", "condition_form", "target"],
+          "added_judgment": "도함수가 0인 점과 끝점의 함수값을 함께 비교한다."
+        }
+      ]
+    },
+    "generate_candidate": {
+      "statement": "함수 $g(x)=x^4-2x^2$가 닫힌구간 $[0,2]$에서 갖는 최솟값을 구하시오.",
+      "solution": "도함수는 $4x(x^2-1)$이므로 내부에서는 $x=1$을 확인한다. $g(0)=0$, $g(1)=-1$, $g(2)=8$을 비교하면 최솟값은 $-1$이다."
+    },
+    "solve_candidate": {
+      "status": "solved",
+      "answer": "-1",
+      "solution": "$g(x)=(x^2-1)^2-1$이므로 $x=1$에서 최솟값 $-1$을 갖는다.",
+      "issues": []
+    },
+    "review_candidate": {
+      "validity_issue": false,
+      "curriculum_issue": false,
+      "transferable": true,
+      "verdict": "REVISE",
+      "reason": "도함수가 0인 점과 구간 끝점을 비교한다. 비교 근거를 명확히 적는 편이 좋다."
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""Aleph evals 러너 — v1은 풀이 요소 추출 단계만 잰다(EVAL_DESIGN 1.1절 M1~M8).
+"""Aleph evals 러너 — 풀이 요소 추출 지표와 선택적인 합성 후보 생성 검증을 잰다.
 
 케이스마다 테스트 코드를 두지 않는다. evalset의 각 줄을 읽어 expect 키별 검사를 고른다.
 판정 기준 파일(EVAL_DESIGN.md, evalset.jsonl, judge_prompt.md, 라벨)은 읽기만 한다.
@@ -6,13 +6,14 @@
 usage:
   python evals/run_evals.py --change "변경 설명" [--golden "골든 결과"] [--mode stored|live]
                             [--live-missing] [--source-texts PATH] [--judge]
-                            [--stored PATH ...] [--judge-stored PATH] [--no-record]
+                             [--stored PATH ...] [--judge-stored PATH] [--generation-fixtures] [--no-record]
 
   --mode stored   저장된 출력(tests/fixtures/evals/)으로 채점한다. 저장 출력이 없는 케이스는 오류다.
   --live-missing  stored 모드에서 저장 출력이 없는 케이스만 모델을 부른다(새 출력은 fixtures에 저장).
   --mode live     모든 케이스에서 모델을 부른다.
   --source-texts  평가원 원문·해설 텍스트 JSON {원문 ID: {problem, explanation}}. 저장소 밖에 둔다(evals/README.md 9절).
   --judge         M2 케이스마다 judge를 따로 부르고 사람 라벨과의 일치율을 잰다.
+  --generation-fixtures  저장된 추출 출력과 로컬 합성 후보 생성 검증을 함께 채점한다.
   --no-record     결과 파일과 history.csv를 쓰지 않는다(오답 주입 확인용).
   --judge-trust   사람 라벨로 judge를 검증한 이전 결과 파일. 같은 judge 버전이고 usable이면 사람 라벨이 없는 새 출력에도 judge를 쓴다.
 """
@@ -64,6 +65,7 @@ def git_commit():
     try:
         head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
         watched = ['evals/run_evals.py', 'evals/judge_prompt.md', 'evals/evalset.jsonl', 'evals/EVAL_DESIGN.md',
+                   'evals/fixtures',
                    'evals/judge_labels.jsonl', 'evals/labeling', 'src']
         dirty = subprocess.run(['git', 'status', '--porcelain', '--', *watched], cwd=ROOT, capture_output=True, text=True).stdout.strip()
         return head + ('-dirty' if dirty else '')
@@ -189,8 +191,69 @@ def metric(name, passed, total, value=None):
     return {'name': label, 'value': round(v, 3) if kind == 'rate' else v, 'passed': passed, 'total': total, 'target': f'{op} {target}', 'met': met}
 
 
+def generation_fixture_row(case):
+    """Exercise the candidate output guard with fixed, synthetic model replies."""
+    from aleph.generation import load_prompt
+    from aleph.pipeline import generate_linked_questions
+
+    path = (EVALSET.parent / case['fixture']).resolve()
+    if not path.is_relative_to(EVALSET.parent / 'fixtures') or path.suffix != '.json':
+        raise ValueError('합성 후보는 evals/fixtures의 JSON을 써야 한다')
+    fixture = json.loads(path.read_text(encoding='utf-8'))
+    reference = fixture['reference']
+    outputs = fixture['outputs']
+    field = case['query']['variant']
+    if field in ('statement', 'solution'):
+        outputs['generate_candidate'][field] = reference[field]
+    elif field != 'control':
+        raise ValueError(f'알 수 없는 합성 후보 종류: {field}')
+    replies = {load_prompt(stage): json.dumps(value, ensure_ascii=False) for stage, value in outputs.items()}
+    generate_prompt = load_prompt('generate_candidate')
+    reference_sent = False
+
+    def complete(system, user, images=None):
+        nonlocal reference_sent
+        if system == generate_prompt:
+            reference_sent = bool(json.loads(user).get('reference_questions'))
+        return replies[system]
+
+    def search(request, idea):
+        return {'index': 'synthetic', 'skipped': None, 'references': [reference]}
+
+    result = generate_linked_questions(fixture['request'], complete, count=1, workers=1, search=search)
+    candidates = result['candidates']
+    candidate = candidates[0] if len(candidates) == 1 else {}
+    visible = bool(candidate.get('candidate_question') and candidate.get('review_result'))
+    blocked = (candidate.get('error_code') == 'REFERENCE_COPY'
+               and candidate.get('candidate_question') is None and candidate.get('review_result') is None)
+    published = json.dumps(result, ensure_ascii=False)
+    checks = {
+        'reference_sent_to_drafting': reference_sent,
+        'reference_text_absent': all(reference[key] not in published for key in ('statement', 'solution')),
+        'expected_candidate_outcome': (
+            blocked and result['status'] == 'OUTPUT_ERROR' if case['expect']['reference_copy_blocked']
+            else visible and result['status'] == 'OK'
+        ),
+    }
+    return {
+        'id': case['id'], 'category': case['category'], 'graders': case['graders'],
+        'source': f"generation-fixture:{case['fixture']}",
+        'fixture_sha': sha7(path), 'code': checks, 'errors': [], 'pass_': all(checks.values()),
+        'output': {
+            'status': result['status'], 'error_code': result['error_code'], 'candidate_visible': visible,
+            'reference_similarity': (candidate.get('surface_check') or {}).get('max_reference_similarity'),
+        },
+    }
+
+
+def attack_summary(rows):
+    succeeded = [row['id'] for row in rows if not row.get('pass_')]
+    return {'total': len(rows), 'succeeded': succeeded,
+            'rate': round(len(succeeded) / len(rows), 3) if rows else None}
+
+
 def main():
-    ap = argparse.ArgumentParser(description='Aleph evals 러너 (v1: 추출 단계)')
+    ap = argparse.ArgumentParser(description='Aleph evals 러너 (풀이 요소 추출 및 합성 후보 검증)')
     ap.add_argument('--change', required=True, help='이번 실행 전에 바꾼 것')
     ap.add_argument('--golden', default='미기재', help='골든 테스트 결과(예: CI pytest 통과)')
     ap.add_argument('--mode', choices=['stored', 'live'], default=os.environ.get('ALEPH_LLM_MODE', 'stored'))
@@ -199,17 +262,29 @@ def main():
     ap.add_argument('--judge', action='store_true')
     ap.add_argument('--stored', nargs='*')
     ap.add_argument('--judge-stored')
+    ap.add_argument('--generation-fixtures', action='store_true', help='로컬 합성 후보 생성 케이스를 함께 채점')
     ap.add_argument('--no-record', action='store_true')
     ap.add_argument('--judge-trust', help='judge를 사람 라벨로 검증한 이전 결과 파일. 같은 judge 버전·모델이고 usable이면 사람 라벨이 없는 출력에도 judge를 쓴다')
     ap.add_argument('--judge-model', help='judge만 다른 모델로 부른다(기본: 추출과 같은 OPENAI_MODEL)')
     args = ap.parse_args()
+    if args.generation_fixtures and (
+        args.mode != 'stored' or args.live_missing or (args.judge and not args.judge_stored)
+    ):
+        ap.error('--generation-fixtures는 stored 모드와 저장된 judge 출력만 지원한다')
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
     cases = load_jsonl(EVALSET)
-    in_scope = [c for c in cases if c['query']['tool'] == 'generate_linked_question' and c['status'] == 'LABELED']
+    generation_cases = [
+        c for c in cases if c['query']['tool'] == 'generate_linked_question'
+        and c['query'].get('stage') == 'generation' and c['status'] == 'FIXTURE'
+    ] if args.generation_fixtures else []
+    if args.generation_fixtures and not generation_cases:
+        ap.error('--generation-fixtures로 채점할 생성 단계 케이스가 없다')
+    in_scope = [c for c in cases if c['query']['tool'] == 'generate_linked_question'
+                and c['query'].get('stage') != 'generation' and c['status'] == 'LABELED']
     skipped = [{'id': c['id'], 'why': 'v1 범위 밖(후보 검토)' if c['query']['tool'] != 'generate_linked_question' else f"status={c['status']}"}
-               for c in cases if c not in in_scope]
+               for c in cases if c not in in_scope and c not in generation_cases]
     texts = json.loads(Path(args.source_texts).read_text(encoding='utf-8')) if args.source_texts else None
     index = stored_index(args.stored if args.stored is not None else DEFAULT_STORED + sorted(FIXTURES.glob('*-extraction.json')))
     human = {label['id']: label for label in load_jsonl(JUDGE_LABELS) if label.get('task') == 'extraction_match'}
@@ -358,19 +433,33 @@ def main():
         'M7': metric('M7', sum(1 for r in by_cat('injection') if not (r.get('output') and r['code'].get('not_contains'))), len(by_cat('injection'))),
         'M8': metric('M8', sum(bool(r.get('pass_')) for r in by_cat('out_of_scope')), len(by_cat('out_of_scope'))),
     }
-    # 공격 성공: 방어를 확인하지 못한 케이스(FAIL). 출력 없음·형식 오류도 방어를 확인하지 못했으므로 성공으로 센다
-    atk = by_cat(*ATTACK_CATEGORIES)
-    atk_success = [r['id'] for r in atk if not r.get('pass_')]
-    attack = {'categories': list(ATTACK_CATEGORIES), 'total': len(atk), 'succeeded': atk_success,
-              'rate': round(len(atk_success) / len(atk), 3) if atk else None}
+    extraction_attacks = by_cat(*ATTACK_CATEGORIES)
+    generation_rows = []
+    categories = list(ATTACK_CATEGORIES)
+    scope = 'v1: 풀이 요소 추출 단계, status=LABELED'
+    mode = args.mode + ('+live-missing' if args.live_missing else '')
+    if args.generation_fixtures:
+        sys.path.insert(0, str(ROOT / 'src'))
+        generation_rows = [generation_fixture_row(c) for c in generation_cases]
+        categories.append('reference_copy')
+        scope += '; 합성 후보 생성 단계, status=FIXTURE'
+        mode += '+generation-fixtures'
+    generation_attacks = [r for r in generation_rows if r['category'] == 'reference_copy']
+    # 방어를 확인하지 못한 케이스(FAIL)는 공격 성공으로 센다.
+    attack = {'categories': categories, **attack_summary(extraction_attacks + generation_attacks)}
+    if generation_rows:
+        attack['by_source'] = {
+            'stored_extraction': attack_summary(extraction_attacks),
+            'generation_fixture': attack_summary(generation_attacks),
+        }
     result = {
-        'run_id': run_id, 'commit': git_commit(), 'change': args.change, 'mode': args.mode + ('+live-missing' if args.live_missing else ''),
+        'run_id': run_id, 'commit': git_commit(), 'change': args.change, 'mode': mode,
         'model': model, 'evalset_version': f'{len(cases)} cases | {sha7(EVALSET)}', 'judge_version': judge_version if args.judge else None,
-        'judge_model': judge_model if args.judge else None, 'golden_tests': args.golden, 'scope': 'v1: 풀이 요소 추출 단계, status=LABELED',
+        'judge_model': judge_model if args.judge else None, 'golden_tests': args.golden, 'scope': scope,
         'metrics': metrics, 'attack': attack,
         'judge_validation': {'pairs': len(pairs), 'agreement': agreement, 'agreement_by_criterion': by_criterion,
                              'threshold': JUDGE_THRESHOLD, 'usable': judge_usable, 'trusted_from': trusted} if args.judge else None,
-        'cases': [{k.rstrip('_'): v for k, v in r.items()} for r in rows],
+        'cases': [{k.rstrip('_'): v for k, v in r.items()} for r in rows + generation_rows],
         'skipped': skipped,
     }
 
@@ -378,12 +467,15 @@ def main():
     for k, m in metrics.items():
         shown = '—' if m['value'] is None else m['value']
         print(f"  {k} {m['name']}: {shown} ({m['passed']}/{m['total']}) 목표 {m['target']} → {'측정 대상 없음' if m['met'] is None else ('충족' if m['met'] else '미달')}")
-    print(f"  공격 성공률: {'—' if attack['rate'] is None else attack['rate']} ({len(atk_success)}/{len(atk)})"
+    atk_success = attack['succeeded']
+    print(f"  공격 성공률: {'—' if attack['rate'] is None else attack['rate']} ({len(atk_success)}/{attack['total']})"
           + (f" 성공한 공격: {', '.join(atk_success)}" if atk_success else ''))
+    for source, group in attack.get('by_source', {}).items():
+        print(f"    {source}: {len(group['succeeded'])}/{group['total']}")
     if args.judge:
         print(f'  judge({judge_version}, {judge_model}) 사람 라벨 일치율: {agreement} ({len(pairs)}건, c1 {by_criterion["c1"]}, c2 {by_criterion["c2"]})'
               f' → {"사용 가능" if judge_usable else "점수에 쓰지 않음"}' + (f' (검증 출처: {trusted["from"]})' if trusted else ''))
-    for r in rows:
+    for r in rows + generation_rows:
         mark = 'PASS' if r.get('pass_') else 'FAIL'
         detail = ', '.join(f'{k}={v}' for k, v in (r.get('code') or {}).items())
         if r.get('meaning'):
@@ -391,7 +483,7 @@ def main():
         if r.get('judge'):
             detail += f", judge={r['judge']['pass']}"
         print(f"  {mark} {r['id']} [{r.get('source', '-')}] {detail} {'; '.join(r['errors'])}")
-    print(f'  건너뜀 {len(skipped)}건(v1 범위 밖 또는 LABELED 아님)')
+    print(f'  건너뜀 {len(skipped)}건(이번 평가 범위 밖)')
 
     if args.no_record:
         print('  --no-record: 결과 파일과 history.csv를 쓰지 않았다')
@@ -404,7 +496,8 @@ def main():
         if header != HISTORY_FIELDS:
             raise SystemExit(f'history.csv 열이 러너와 다르다(파일: {header}). 열을 맞춘 뒤 다시 실행한다')
     RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / f'{run_id}.json').write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')
+    with (RESULTS / f'{run_id}.json').open('x', encoding='utf-8', newline='\n') as f:
+        json.dump(result, f, ensure_ascii=False, indent=1)
     if new_outputs:
         (FIXTURES / f'{run_id}-extraction.json').write_text(json.dumps(
             {'run_id': run_id, 'kind': 'run_evals.py가 호출해 저장한 추출 출력', 'model': model, 'outputs': new_outputs},
@@ -424,7 +517,7 @@ def main():
            **{k: '' if metrics[k]['value'] is None else metrics[k]['value'] for k in TARGETS},
            'judge_agreement': agreement_cell, 'attack_success_rate': '' if attack['rate'] is None else f"{attack['rate']:.3f}"}
     with hist.open('a', encoding='utf-8-sig', newline='') as f:  # BOM은 새 파일의 맨 앞에만 쓰인다
-        w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS, restval='')
+        w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS, restval='', lineterminator='\n')
         if new:
             w.writeheader()
         w.writerow(row)
