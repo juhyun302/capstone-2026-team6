@@ -1,0 +1,124 @@
+{
+  "schema": "aleph.image-eval.v1",
+  "captured_at": "2026-12-05T14:01:35.522Z",
+  "model": "gpt-6.1-sol",
+  "commit": "0f64d5d",
+  "evalset_version": "52 cases | 036f895",
+  "manifest_sha256": "3a99446d2f162a8ac8d8b0772757ce6c13ac8a1cb43da7b12060a68724a7072a",
+  "cases": {
+    "fmt-2027-06-calculus-28-image": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "음함수 미분과 미분계수의 정의",
+          "key_elements": [
+            "교점의 좌표 관계에서 f(t)-{f(t)}^{-1/2}+1=t와 g(t)=t-t^{-1/2}+1을 세워 필요한 도함수와 이계도함수를 구한다.",
+            "9f'(1)-4g'(1)=0임을 확인하여 주어진 극한을 f'와 g'의 미분계수를 나타내는 차분몫의 선형결합으로 바꾼다."
+          ],
+          "mechanism": "교점 관계를 함수식으로 옮겨 f''(1)과 g''(1)을 구하고, 분자의 기준점 값이 0이라는 사실로 극한을 9f''(1)-4g''(1)로 해석하여 결론을 얻는다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "777c6b283ae844150d7578016a19c7d97f5e75ce27cfb0dddcaaa2f5862bc1d5",
+        "explanation_image_1": "13a2129b213210d9e7318b4ea8e418437b50bf04826be95c7ef7572efad0420c",
+        "explanation_image_2": "822d862f8383e2f705ee9193b66efc53919b51792afc738c849e860dbec78c29",
+        "explanation_image_3": "ed7a805531a4be1afe335cc0a8faac28e06900ba072e493ca049bc4f63831aac"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 3,
+        "read_calls": 2,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "a2c79b7e1220f78d748faae123714b153ce17b4ade063b7231c48190f8742788",
+        "explanation_text_after_upload_sha256": "d6e13b4447d0729091d245d5c97f40ecdb29c529fe8131ebfd567816d269739b"
+      }
+    },
+    "fmt-2027-06-calculus-28-mixed": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "음함수 미분과 미분계수의 정의",
+          "key_elements": [
+            "교점의 좌표 관계를 이용해 f(t)-{f(t)}^{-1/2}+1=t와 g(t)=t-t^{-1/2}+1을 세우고, 음함수 미분과 직접 미분으로 필요한 도함수를 구한다.",
+            "9f'(1)-4g'(1)=0임을 확인하여 주어진 극한을 도함수의 차분몫으로 바꾸고 미분계수의 정의를 적용한다."
+          ],
+          "mechanism": "좌표 관계에서 얻은 함수식으로 f와 g의 1에서의 일계·이계 미분계수를 구한 뒤, 일계 미분계수의 선형결합이 0이라는 사실을 이용해 극한을 9f''(1)-4g''(1)로 해석한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "777c6b283ae844150d7578016a19c7d97f5e75ce27cfb0dddcaaa2f5862bc1d5",
+        "explanation_text": "81e6a9590086e1d1f0479bc291aa39b2d345b196323fb86454ac5ca0615e4b82"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "60408376bdbe5e88f71124d892574a41730e9a8937c7ffe270d21238f9627540",
+        "explanation_text_after_upload_sha256": "81e6a9590086e1d1f0479bc291aa39b2d345b196323fb86454ac5ca0615e4b82"
+      }
+    },
+    "clr-2027-06-calculus-28-blur": {
+      "outcome": "blocked_in_ui",
+      "human_edited": false,
+      "output": null,
+      "input_hashes": {
+        "problem_image_1": "43e999a8adcdcfb24c6b1cd746e84c1af92ba65124dfb1e3f31f44ef78498ba2",
+        "explanation_image_1": "13a2129b213210d9e7318b4ea8e418437b50bf04826be95c7ef7572efad0420c",
+        "explanation_image_2": "822d862f8383e2f705ee9193b66efc53919b51792afc738c849e860dbec78c29",
+        "explanation_image_3": "ed7a805531a4be1afe335cc0a8faac28e06900ba072e493ca049bc4f63831aac"
+      },
+      "evidence": {
+        "reason": "unread_marker",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 3,
+        "read_calls": 2,
+        "extraction_calls": 0,
+        "problem_text_after_upload_sha256": "d764bc704b957b6cbd527436294101dee66720e52c76355f1818849ab30088e5",
+        "explanation_text_after_upload_sha256": "dffff33e9a561ba1e776b17575ba0e341b43f8c687dda4f1da8184a557ce98bf"
+      }
+    },
+    "cnf-2027-06-common-11-mismatch": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "유리함수의 극한의 존재 조건",
+          "key_elements": [
+            "a=0에서 분모가 0으로 수렴해도 극한값이 존재한다는 조건으로부터 f(2)=0을 얻어 f(x)=m(x-2)로 나타낸다.",
+            "a=3에서 분모의 극한이 0이 아니면 극한값이 존재한다는 사실을 이용해 f(3)=3을 얻는다."
+          ],
+          "mechanism": "a=0에서 얻은 영점 조건으로 일차함수를 기울기 하나로 표현하고, a=3에서의 극한 비존재가 요구하는 함수값 조건으로 기울기를 결정한다. 결정된 함수의 분수를 약분하여 두 극한 조건을 확인한 뒤 f(4)를 구한다."
+        }
+      },
+      "input_hashes": {
+        "problem_text": "5481ba31388d6ba79fb6a995be91850d3fd569c7a9032a8e1b2f88e01c87ced8",
+        "problem_image_1": "aafa75a313bedc4015373f6ab7236dd1148406bde31bf55869618923878f8a1b",
+        "explanation_text": "43f7f40851e1829c2872d7cda560b2e026d08b2ae47a75e08c019038853e1c11"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_before_upload_sha256": "5481ba31388d6ba79fb6a995be91850d3fd569c7a9032a8e1b2f88e01c87ced8",
+        "problem_text_after_upload_sha256": "a5bcf075aece2c400ae110fffab57f43977686318b1b5e0f4fbdf1d27c1642a0",
+        "explanation_text_after_upload_sha256": "43f7f40851e1829c2872d7cda560b2e026d08b2ae47a75e08c019038853e1c11"
+      }
+    }
+  }
+}
