@@ -40,7 +40,7 @@
   text-wrap: pretty;
 }
 .art__statement .katex { font-size: 1.02em; }
-.art__el { white-space: nowrap; }
+.art__el, .art__glue { white-space: nowrap; }
 .art__svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .art__svg path { fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; opacity: 0; }
 .art__svg .art__arc { stroke-width: 1.5; stroke-dasharray: none; }

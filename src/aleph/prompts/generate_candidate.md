@@ -2,7 +2,7 @@
 
 | 항목 | 값 |
 |---|---|
-| `prompt_version` | 7 |
+| `prompt_version` | 8 |
 | 짝이 되는 스키마 | `src/aleph/schemas/candidate_question.schema.json`, 그림은 `src/aleph/schemas/figure.schema.json` |
 | 입력 | `source_question`(원문과 해설 텍스트), 검증을 통과한 `solution_idea`, `intended_use`, `target_level`, `curriculum_scope`를 담은 JSON. 설계 단계를 거치면 `plan`, `sibling_plans`가, 그림이 규칙에 걸려 다시 쓸 때는 `previous_error`가 더해진다. |
 | 전송 범위 | `src/aleph/generation.py`가 아래 전송부의 시작·끝 마커 사이만 시스템 프롬프트로 읽는다. |
@@ -76,6 +76,7 @@ solution:
 - 문항 그림은 조건을 만족하는 실제 함수와 도형으로 그린다. 매개변수가 있으면 조건을 만족하는 값 하나로 그리고 그림 글자는 문자로 둔다.
 - 문항 그림에서 읽을 수 있는 것은 위치 관계, 대소, 교점의 개수, 개형과 이름 붙인 점이다. 답을 정하는 수치는 본문이나 그림 글자로 준다. 본문에 없는 조건을 그림에만 숨기지 않는다. 문항 그림에 정답, 풀이 중간 결과, 구해야 할 값을 쓰지 않는다.
 - 풀이 그림은 풀이의 핵심 판단(개형, 교점, 넓이 영역, 경우 분류)을 보여 주고 풀이 본문과 같은 기호를 쓴다.
+- solution_figure를 쓰면 solution에서 그 그림을 보여 줄 자리, 곧 그림이 보여 주는 판단을 쓴 문장 바로 뒤에 [그림1]만 있는 줄을 한 번 넣는다. 화면은 그 자리에 풀이 그림을 넣는다. solution_figure가 없으면 [그림1]을 쓰지 않는다. statement에는 [그림N] 표시를 쓰지 않는다. 문항 그림은 본문 뒤에 붙는다.
 - 그림 글자는 본문의 기호와 같게 쓴다. 점 이름과 원점은 \mathrm{A}처럼 똑바로, 변수와 함수 이름은 기울여 쓴다.
 - 점 표시(dot)는 포함하는 끝점(채운 점), 포함하지 않는 끝점(open이 true인 빈 점)과 수직선 위의 원소에만 찍는다. 교점, 극점, 도형의 꼭짓점에는 찍지 않는다.
 - 도형 그림에는 축, 눈금, 격자를 넣지 않는다. 공간도형은 그리지 않는다.
@@ -126,14 +127,14 @@ solution:
 | `curriculum_scope` | 풀이에 쓸 수 있는 범위. |
 | `intended_use`, `target_level` | 문항 구성과 난도의 소프트 조건. |
 | `plan.figure` | 그림을 쓸 곳(none, statement, solution, both). 없으면 none이다. |
-| `statement`, `solution` | 출력. SPEC 5절의 `candidate_question`과 같다. |
+| `statement`, `solution` | 출력. SPEC 5절의 `candidate_question`과 같다. solution의 `[그림1]` 줄은 풀이 그림이 들어갈 자리다. 없으면 풀이 그림은 풀이 끝에 붙는다. |
 | `statement_figure`, `solution_figure` | 출력. 그림 명세(`figure.schema.json`). plan.figure가 정한 것만 쓴다. |
 
 ## 재시도와 실패 처리
 
 `parse_query.md`와 같은 정책을 쓴다. `OUTPUT_ERROR`만 한 번 다시 요청하고, 다시 실패하면 `candidate_question`을 비운 채 오류를 돌려준다. 출력을 고쳐서 통과시키지 않는다. `candidate_question`의 스키마 통과는 구조 검사일 뿐이며 수학적 성립을 뜻하지 않는다.
 
-그림이 규칙에 걸리면(`FIGURE_INVALID`: 그림 명세가 스키마나 의미 검사(`aleph.figure.check_figure`)를 어김, `FIGURE_MISMATCH`: 본문이 그림을 가리키는지나 plan.figure와 맞지 않음) 다시 요청할 때 처음 입력에 `previous_error`(어긴 규칙)를 더한다. 그림 규칙은 어긴 곳을 정확히 말해 줄 수 있어 같은 입력을 그대로 보내는 것보다 고칠 가능성이 높다. 다른 오류의 재요청 입력은 처음과 같다.
+그림이 규칙에 걸리면(`FIGURE_INVALID`: 그림 명세가 스키마나 의미 검사(`aleph.figure.check_figure`)를 어김, `FIGURE_MISMATCH`: 본문이 그림을 가리키는지, `[그림N]` 표시가 그림과 맞는지, plan.figure와 맞는지 중 하나가 어긋남) 다시 요청할 때 처음 입력에 `previous_error`(어긴 규칙)를 더한다. 그림 규칙은 어긴 곳을 정확히 말해 줄 수 있어 같은 입력을 그대로 보내는 것보다 고칠 가능성이 높다. 다른 오류의 재요청 입력은 처음과 같다.
 
 ## 출처
 
@@ -148,3 +149,4 @@ solution:
 - v5 (초안): 2026-11-10 사람 검수에서 기출에 없는 서술(속도를 표로 제시, $x_A(t)$ 표기)이 지적됐다. 기출 374문항과 대조해 표 제시, 점 이름 첨자, "만족한다"가 0건임을 확인하고 statement의 표현 규칙을 넣었다. 표는 스키마로도 막는다. 모든 후보가 (가), (나)로 쏠려(기출 4점 문항은 약 20%) plan이 말할 때만 쓰게 하고, 조건을 한 줄씩 쓰게 했다.
 - v6 (초안): 2026-11-22 그림 생성(SPEC AC10 초안)을 넣었다. "그림 없이 본문만으로"와 "그림과 같이 금지" 규칙을 plan.figure가 statement나 both가 아닐 때로 좁히고, statement_figure·solution_figure 출력과 그림 명세 형식, 그림 내용 규칙을 적었다. 선 두께·점선·점 크기·글자 배치 같은 규격은 렌더러가 그림 제작 키트(`figlib_tikz.py`)대로 정하므로 프롬프트에는 무엇을 그릴지만 적었다. 그림이 규칙에 걸리면 previous_error로 다시 쓰게 했다. 모델 실행 기록이 없고 그림 품질을 측정하지 않았다.
 - v7 (초안): 2026-11-25 원문이 "선분 AB"처럼 수식 없이 점 이름을 쓴 기출로 실행하니 후보 본문이 $AB$, $C$처럼 점 이름을 기울여 썼다. 기출은 점 이름을 똑바로 쓰고, 그림 글자 규칙(\mathrm{A})과도 어긋나므로 본문의 점 이름을 \mathrm{}으로 쓰게 했다.
+- v8 (초안): 2026-12-05 결과 화면에서 풀이 그림이 늘 풀이 끝에 붙어, 넓이 영역 그림이 "따라서 정답은"보다 뒤에 나왔다. 풀이 그림을 보여 줄 자리에 `[그림1]` 줄을 넣게 하고, 화면·복사·파일이 그 자리에 그림을 넣게 했다. 표시를 빠뜨리면 실패로 보지 않고 풀이 끝에 둔다. statement에는 표시를 쓰지 않는다(문항 그림 위치는 그대로).

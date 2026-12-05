@@ -111,8 +111,8 @@ export function ResultBar({ result, candidates }: { result: GenerationResult; ca
         </p>
       )}
       <p className="field__hint sheet__bar-hint">
-        사용 승인한 후보를 복사하거나 파일로 받을 수 있습니다. 탭을 닫으면 이 결과는 사라집니다.
-        {more === 0 && ` 한 결과의 후보는 ${MAX_TOTAL_CANDIDATES}개까지입니다.`}
+        탭을 닫으면 이 결과는 사라집니다.
+        {more === 0 && ` 후보는 ${MAX_TOTAL_CANDIDATES}개까지 뽑을 수 있습니다.`}
       </p>
     </section>
   )

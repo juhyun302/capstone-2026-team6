@@ -189,6 +189,32 @@ def test_a_solution_figure_the_plan_did_not_ask_for_is_allowed():
     assert validate_candidate_question(raw, plan=plan("none"))["status"] == "OK"
 
 
+MARKED = "$f'(x)$의 부호를 보면 개형은 다음과 같다.\n[그림1]\n따라서 극댓값은 $2$이다."
+
+
+def solution_only(solution, **fields):
+    return json.dumps({"statement": "함수의 극댓값을 구하시오.", "solution": solution, **fields}, ensure_ascii=False)
+
+
+def test_a_solution_figure_may_mark_its_place():
+    checked = validate_candidate_question(solution_only(MARKED, solution_figure=CUBIC), plan=plan("solution"))
+    assert checked["status"] == "OK"
+    assert checked["candidate_question"]["solution"] == MARKED
+
+
+@pytest.mark.parametrize("raw", [
+    solution_only(MARKED),
+    solution_only(MARKED + "\n[그림1]", solution_figure=CUBIC),
+    solution_only(MARKED.replace("[그림1]", "[그림2]"), solution_figure=CUBIC),
+    solution_only(MARKED.replace("[그림1]", "[그림1: 삼차함수의 개형]"), solution_figure=CUBIC),
+    json.dumps({"statement": "그림과 같이 곡선이 있다.\n[그림1]\n극댓값을 구하시오.", "solution": "풀이",
+                "statement_figure": CUBIC}, ensure_ascii=False),
+])
+def test_figure_marks_must_match_the_solution_figure(raw):
+    checked = validate_candidate_question(raw)
+    assert (checked["status"], checked["error_code"]) == ("OUTPUT_ERROR", "FIGURE_MISMATCH")
+
+
 def test_plan_figure_is_optional_but_must_be_known():
     base = {"id": "p1", "object": "대상", "condition_form": "조건", "target": "묻는 것",
             "representation": "그림 제시", "solution_route": ["첫 단계", "둘째 단계"],

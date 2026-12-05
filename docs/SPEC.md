@@ -41,7 +41,7 @@
 - `review_candidate` — 입력: `{source_question: {problem: {image?, text?}, explanation: {image?, text?}}, candidate_question: {statement, solution}, curriculum_scope}` → 출력: `{review_result: {validity_issue, curriculum_issue, verdict, reason, reviewer_type, approval_status}}`. 이미 만들어진 후보를 새로 생성하지 않고 검토만 한다. 사람이 결함 여부를 확정한 후보를 넣어 AC3·AC4·AC5를 판정하는 입구다.
 - 생성 직후의 `review_result`는 AI가 제시하는 **잠정 검토 기록**이다. `verdict`가 `USE`여도 사람의 검수 통과를 뜻하지 않는다. AI가 낸 `review_result`의 `approval_status`는 항상 `PROVISIONAL`이며, `APPROVED`는 수학 강사의 최종 사용 승인에만 쓴다.
 - 원문 해설에서 근거 있는 핵심 요소 두 개나 그 연결 메커니즘을 확인할 수 없을 때 → `QUESTION_ERROR`와 이유를 반환하고 후보를 만들지 않는다. 이미지가 판독 불가이거나 이미지·텍스트 내용이 충돌하면 추측하지 않고 확인이 필요한 부분을 반환한다. (AC2, AC9)
-- (초안) `candidate_question`에는 그림이 있을 때 `statement_figure?`(문항의 일부인 그림), `solution_figure?`(풀이 그림)가 더해진다. 두 값은 그림 명세(`src/aleph/schemas/figure.schema.json`)이며, 없거나 `null`이면 그림이 없다.
+- (초안) `candidate_question`에는 그림이 있을 때 `statement_figure?`(문항의 일부인 그림), `solution_figure?`(풀이 그림)가 더해진다. 두 값은 그림 명세(`src/aleph/schemas/figure.schema.json`)이며, 없거나 `null`이면 그림이 없다. 풀이 그림은 `solution`의 `[그림1]` 줄 자리에 들어가고, 그 줄이 없으면 풀이 끝에 붙는다. 문항 그림은 `statement` 뒤에 붙으며 `statement`에는 `[그림N]` 표시를 쓰지 않는다.
 
 ### 5.2. 그림 명세 검증 — AC10 초안의 세부 규칙
 
@@ -85,7 +85,7 @@
 
 각 AC의 조건 유형을 표시했다. `tests/harness/golden_cases.yaml` 33개는 AC1의 구조 검사와 AC2의 null 후처리를, `generation_cases.yaml` 11개·`review_cases.yaml` 15개·`pipeline_cases.yaml` 10개는 AC1~AC5·AC7의 단계 간 흐름과 판정 규칙을 모델 호출 없이 검사한다. 각 케이스의 `ac`·`note`로 근거를 연결한다. 원문 근거·의미상 구별과 수학적 타당성은 evals(`evals/EVAL_DESIGN.md`)에서 판정한다.
 
-**MVP 범위(2026-11-11 리뷰 배포본 기준):** 아래 표의 「MVP」 열이 `포함`인 AC1~AC7이 이번 MVP의 수용 기준이다. AC8(이미지·텍스트 혼합 입력)과 AC9(판독 불가·충돌 입력)는 이미지 입력을 아직 받지 않아 MVP에서 제외한다. 서버와 웹은 이미지 입력을 "이미지 입력은 아직 지원하지 않습니다"로 거부하며(`src/aleph/generation.py`의 `_source_text`), 수식을 추측해 처리하지 않는다. 두 AC는 최종 평가 전 이미지 입력 구현과 함께 범위에 넣는다. 각 AC의 검증 위치는 「검증」 열에 둔다.
+**MVP 범위(2026-11-11 리뷰 배포본 기준):** 아래 표의 「MVP」 열이 `포함`인 AC1~AC7이 이번 MVP의 수용 기준이다. AC8(이미지·텍스트 혼합 입력)과 AC9(판독 불가·충돌 입력)는 이미지 입력을 아직 받지 않아 MVP에서 제외한다. 생성 요청(서버와 웹 모두)은 이미지를 "이미지 입력은 아직 지원하지 않습니다"로 거부하며(`src/aleph/generation.py`의 `_source_text`), 수식을 추측해 처리하지 않는다. 웹 입력 화면은 초안 구현으로, 올린 이미지(한 칸에 6장까지)를 요청 전에 텍스트로 옮겨(`src/aleph/prompts/read_source.md`, `source_reading.schema.json`) 문항·해설 칸에 채우고, 여러 장이면 모델이 내용을 보고 읽는 순서를 정해 이어 붙이며 다른 문항의 이미지는 이유와 함께 뺀다. 그래프·도형은 본문의 `[그림N: 설명]`과 원본에서 잘라 낸 그림으로 보여 준다. 읽지 못한 곳은 `[판독 불가]`와 위치로 표시하고 사람이 고치기 전에는 보내지 않는다. 그래서 생성 요청에는 사람이 확인한 텍스트만 들어간다. 두 AC는 판독 정확도를 evals로 측정한 뒤 범위에 넣는다. 각 AC의 검증 위치는 「검증」 열에 둔다.
 
 | 번호 | MVP | 유형 | 수용 기준 | 판정 예시 | 검증 |
 |---|---|---|---|---|---|

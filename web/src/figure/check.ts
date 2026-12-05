@@ -5,7 +5,7 @@ import Ajv from 'ajv'
 import figureSchema from '../../../src/aleph/schemas/figure.schema.json?raw'
 import { compileExpr, ExprError, type Compiled } from './expr'
 import type { FigureItem, FigureSpec, Num, Pair, Pos } from './types'
-import { FIGURE_KEYS, FIGURE_NAME } from './types'
+import { FIGURE_KEYS, FIGURE_NAME, SOLUTION_FIGURE_MARK } from './types'
 
 export const SAMPLES = 64
 export const TOLERANCE = 0.002
@@ -264,14 +264,24 @@ export function resolvePoints(spec: FigureSpec) {
 
 interface WithFigures {
   statement: string
+  solution: string
   statement_figure?: unknown
   solution_figure?: unknown
 }
 
-/** A statement that points to a figure must have one, and the plan decides which exist. */
+const FIGURE_MARK = /\[그림\s*\d+/g
+
+/**
+ * A statement that points to a figure must have one, and the plan decides which exist.
+ * The solution may mark where its figure goes with one [그림1] line; the statement has no marks.
+ */
 export function figureMismatch(candidate: WithFigures, plan?: { figure?: string } | null): string | null {
   const hasStatement = candidate.statement_figure != null
   const hasSolution = candidate.solution_figure != null
+  if (candidate.statement.match(FIGURE_MARK)) return 'statement에는 [그림N] 표시를 쓰지 않습니다. 문항 그림은 본문 뒤에 붙습니다.'
+  const marks = candidate.solution.match(FIGURE_MARK) ?? []
+  if (marks.length && !hasSolution) return 'solution에 [그림N] 표시가 있는데 solution_figure가 없습니다.'
+  if (marks.length && (marks.length !== 1 || !candidate.solution.includes(SOLUTION_FIGURE_MARK))) return '풀이 그림 자리는 [그림1] 한 줄로 한 번만 표시합니다.'
   const mentions = candidate.statement.includes('그림')
   if (hasStatement && !mentions) return '문항 그림이 있는데 statement가 그림을 가리키지 않습니다. "그림과 같이"처럼 그림을 가리켜야 합니다.'
   if (mentions && !hasStatement) return 'statement가 그림을 가리키는데 statement_figure가 없습니다.'

@@ -35,6 +35,16 @@ export interface FigureSpec {
   items: FigureItem[]
 }
 
+/** The line in a solution where its figure goes (generate_candidate v8); without it the figure follows the solution. */
+export const SOLUTION_FIGURE_MARK = '[그림1]'
+
+/** A solution's text before and after the place of its figure; with no mark, all of it comes first. */
+export function splitAtFigure(solution: string): [string, string] {
+  const at = solution.indexOf(SOLUTION_FIGURE_MARK)
+  if (at < 0) return [solution, '']
+  return [solution.slice(0, at).trimEnd(), solution.slice(at + SOLUTION_FIGURE_MARK.length).trimStart()]
+}
+
 export const FIGURE_KEYS = ['statement_figure', 'solution_figure'] as const
 export type FigureKey = (typeof FIGURE_KEYS)[number]
 export const FIGURE_NAME: Record<FigureKey, string> = {

@@ -1,6 +1,7 @@
 // The real API in src/aleph/server.py. Same functions as ./mock.ts.
 
-import type { GenerationRequest, GenerationResult, JobEvent, ReviewResult, SourcePart, Verdict } from './types'
+import type { AccessSettings } from './settings'
+import type { GenerationRequest, GenerationResult, JobEvent, ReviewResult, SourcePart, SourcePartName, SourceReadResult, Verdict } from './types'
 
 async function parsed<T>(response: Response): Promise<T> {
   if (response.ok) return (await response.json()) as T
@@ -20,6 +21,11 @@ export async function createJob(req: GenerationRequest): Promise<{ jobId: string
     }),
   })
   return parsed(response)
+}
+
+/** The local server takes text only; reading a picture needs the browser pipeline (web build). */
+export async function readImages(_files: File[], _part: SourcePartName, _access?: AccessSettings): Promise<SourceReadResult> {
+  throw new Error('로컬 서버로 실행할 때는 이미지를 읽을 수 없습니다. 수식·텍스트로 넣어 주세요.')
 }
 
 export async function createMoreJob(resultId: string, count: number): Promise<{ jobId: string }> {

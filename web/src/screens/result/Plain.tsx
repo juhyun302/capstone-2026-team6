@@ -3,11 +3,12 @@ import { motion, useReducedMotion } from 'motion/react'
 import { ChevronDown } from 'lucide-react'
 import type { CandidateQuestion, GenerationResult, Verdict } from '../../api/types'
 import { FigureView } from '../../components/FigureView'
+import { splitAtFigure } from '../../figure/types'
 import { MathText } from '../../components/Math'
 import { Seal } from '../../components/Seal'
 import { VERDICT_LABEL } from '../../components/Verdict'
 import { ResultBar } from './ResultBar'
-import { approvalSentence, checksSentence, DecideRow, ResultHead, sealNote, SourceDialog, useDecisions } from './shared'
+import { checksSentence, DecideRow, ResultHead, sealNote, SourceDialog, useDecisions } from './shared'
 
 // The plain view: candidates in two columns, solution and reasons folded.
 
@@ -56,13 +57,14 @@ function Candidate({ index, candidate, busy, onDecide, onUndo }: { index: number
   const [openSolution, setOpenSolution] = useState(false)
   const [openReview, setOpenReview] = useState(false)
   const review = candidate.review_result
+  // the solution figure goes where the solution marks it with [그림1], or after the solution
+  const [solutionBefore, solutionAfter] = splitAtFigure(candidate.solution)
   return (
     <section className="cand" aria-labelledby={`cand-${candidate.id}`} data-verdict={review.verdict}>
       <div className="cand__head">
         <h2 id={`cand-${candidate.id}`}>후보 {index + 1}</h2>
         <Seal verdict={review.verdict} note={sealNote(review)} provisional={review.reviewer_type === 'AI'} replayKey={`${review.reviewer_type}-${review.verdict}`} className="cand__seal" />
       </div>
-      <p className="cand__verdict-note">{approvalSentence(review)}</p>
       <MathText statement text={candidate.statement} className="sheet__statement" />
       {candidate.statement_figure && <FigureView spec={candidate.statement_figure} name={figureName(index, '문항')} label={`후보 ${index + 1} 문항 그림`} />}
       <div className="cand__tools">
@@ -82,14 +84,16 @@ function Candidate({ index, candidate, busy, onDecide, onUndo }: { index: number
       </div>
       <div className="cand__folds">
         <Fold id={`sol-${candidate.id}`} open={openSolution}>
-          <MathText text={candidate.solution} className="sheet__solution" />
+          <MathText text={solutionBefore} className="sheet__solution" />
           {candidate.solution_figure && <FigureView spec={candidate.solution_figure} name={figureName(index, '풀이')} label={`후보 ${index + 1} 풀이 그림`} />}
+          {solutionAfter && <MathText text={solutionAfter} className="sheet__solution" />}
         </Fold>
         <Fold id={`rev-${candidate.id}`} open={openReview}>
           <div className="cand__review">
             <p className="cand__checks">{checksSentence(review)}</p>
             {candidate.surface_check?.copy_suspected && <p className="cand__checks">원문이나 다른 후보와 문장이 거의 같습니다.</p>}
-            <MathText text={review.reason} className="cand__reason" />
+            {/* a person's decision carries a stock reason; only the AI's own reason says anything */}
+            {review.reviewer_type === 'AI' && <MathText text={review.reason} className="cand__reason" />}
             {review.reviewer_type !== 'AI' && candidate.ai_review_result && (
               <>
                 <h3>AI 잠정 판정: {VERDICT_LABEL[candidate.ai_review_result.verdict]}</h3>

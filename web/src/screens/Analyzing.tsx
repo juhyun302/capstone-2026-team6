@@ -24,16 +24,6 @@ const HEADING: Record<JobStage, string> = {
   error: '후보를 만들지 않았습니다.',
 }
 
-const NOW_SENTENCE: Record<JobStage, string> = {
-  read: '이미지 속 문항과 수식을 읽고 텍스트와 대조하고 있습니다.',
-  extract: '해설에서 핵심 개념, 서로 다른 핵심 풀이 요소 두 개, 두 요소의 연결을 찾고 있습니다.',
-  validate: '파서 출력이 SolutionIdea 스키마와 필수 값 규칙을 지키는지 확인하고 있습니다.',
-  generate: '정해진 교육과정 범위 안에서 두 요소의 메커니즘을 응용한 후보 문항과 풀이를 만들고 있습니다.',
-  review: '조건 누락, 경계값, 정의역, 교육과정 이탈을 검토하고 근거를 적고 있습니다.',
-  done: '잠정 검토까지 끝났습니다. 검토 결과를 엽니다.',
-  error: '',
-}
-
 const STAGE_ORDER: JobStage[] = ['read', 'extract', 'validate', 'generate', 'review', 'done']
 
 /** How long each stage took, from the first event of one stage to the first of the next. */
@@ -129,7 +119,7 @@ export function Analyzing() {
           <div>
             <h1>{error ? HEADING.error : HEADING[stage]}</h1>
             <p className="lead" style={{ marginTop: 'var(--space-sm)' }} aria-live="polite">
-              {error ? `${failedName} 단계에서 멈췄습니다. ${error.reason}` : NOW_SENTENCE[stage]}
+              {error && `${failedName} 단계에서 멈췄습니다. ${error.reason}`}
             </p>
           </div>
           <p className="elapsed num" aria-label="경과 시간">

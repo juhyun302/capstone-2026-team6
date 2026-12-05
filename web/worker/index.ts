@@ -4,12 +4,15 @@
 //                     still fits in today's limit; 401 for a wrong password, 429 when the day is
 //                     used up. The browser calls it once per generation request, so trace_id
 //                     (YYMMDD_HH:MM_NN in Korean time) numbers the day's requests from 01.
-//   POST /api/openai  {prompt, input, images?}: runs one of Aleph's five prompts on OpenAI with the
-//                     server's key and model. images (at most two PNG data URLs) are the figure
-//                     pictures the blind solver and the reviewer look at; other prompts take none.
+//   POST /api/openai  {prompt, input, images?}: runs one of Aleph's six prompts on OpenAI with the
+//                     server's key and model. images (PNG or JPEG data URLs) are the pages of one
+//                     side of the source the reader turns into text on the input screen (read_source,
+//                     up to six, outside any generation request, so without a trace id), or the
+//                     figure pictures the blind solver and the reviewer look at (up to two); other
+//                     prompts take none (IMAGE_LIMITS in src/api/promptText.ts).
 //                     The reply is {status, body} from OpenAI, sent after whitespace heartbeats so
 //                     a two-minute call is not cut as idle.
-// The key never reaches the browser, and the password only unlocks these five prompts.
+// The key never reaches the browser, and the password only unlocks these six prompts.
 // DAILY_CALL_LIMIT caps model calls per day (Korean time) for everyone together, counted
 // in one Durable Object, so a password made public in the README has a bounded cost.
 // Secrets (npx wrangler secret put NAME): OPENAI_API_KEY, ACCESS_PASSWORD, and GITHUB_TOKEN for
@@ -24,9 +27,10 @@
 // could fill the storage; model calls are bounded by DAILY_CALL_LIMIT.
 
 import { DurableObject } from 'cloudflare:workers'
-import { IMAGE_PROMPTS, imagesOk, MAX_IMAGES, modelInput, outputText, PROMPT_NAMES, promptOf, type PromptName, type ResponseBody } from '../src/api/promptText'
+import { IMAGE_LIMITS, imagesOk, modelInput, outputText, PROMPT_NAMES, promptOf, type PromptName, type ResponseBody } from '../src/api/promptText'
 import { outboxOn, type OutboxEnv, type OutboxStub } from './traceOutbox'
 export { TraceOutbox } from './traceOutbox'
+import readSourceMd from '../../src/aleph/prompts/read_source.md'
 import parseQueryMd from '../../src/aleph/prompts/parse_query.md'
 import designMd from '../../src/aleph/prompts/design_candidates.md'
 import generateMd from '../../src/aleph/prompts/generate_candidate.md'
@@ -54,6 +58,7 @@ interface Context {
 }
 
 const PROMPTS: Record<PromptName, string> = {
+  read_source: promptOf(readSourceMd, 'read_source'),
   parse_query: promptOf(parseQueryMd, 'parse_query'),
   design_candidates: promptOf(designMd, 'design_candidates'),
   generate_candidate: promptOf(generateMd, 'generate_candidate'),
@@ -142,7 +147,7 @@ const CALL_SCHEMA = 'aleph.call.v1'
 const PROMPT_VERSION = /\|\s*`prompt_version`\s*\|\s*(\d+)\s*\|/
 /** 'name vN' from each prompt file's prompt_version row, as in the local server's request lines. */
 const PROMPT_VERSIONS = Object.fromEntries(
-  Object.entries({ parse_query: parseQueryMd, design_candidates: designMd, generate_candidate: generateMd, solve_candidate: solveMd, review_candidate: reviewMd })
+  Object.entries({ read_source: readSourceMd, parse_query: parseQueryMd, design_candidates: designMd, generate_candidate: generateMd, solve_candidate: solveMd, review_candidate: reviewMd })
     .map(([name, md]) => { const found = PROMPT_VERSION.exec(md); return [name, found ? `${name} v${found[1]}` : name] }),
 ) as Record<PromptName, string>
 /**
@@ -295,8 +300,9 @@ export default {
     if (typeof payload.input !== 'string' || !payload.input || payload.input.length > MAX_INPUT) return refuse(400, { error: 'input must be a non-empty string' }, 'bad_input', prompt)
     const input = payload.input
     const images = payload.images
-    if (images !== undefined && (!IMAGE_PROMPTS.includes(prompt) || !imagesOk(images))) {
-      return refuse(400, { error: `images must be at most ${MAX_IMAGES} PNG data URLs, for solve_candidate or review_candidate only` }, 'bad_images', prompt)
+    if (images !== undefined && !imagesOk(prompt, images)) {
+      const limits = Object.entries(IMAGE_LIMITS).map(([name, max]) => `${name} ${max}`).join(', ')
+      return refuse(400, { error: `images must be PNG or JPEG data URLs, at most: ${limits}; other prompts take none` }, 'bad_images', prompt)
     }
     const pictures = images as string[] | undefined
 

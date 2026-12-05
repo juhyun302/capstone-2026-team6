@@ -1,9 +1,11 @@
 // The same four functions as ../client.ts, but the pipeline runs in this browser. Model calls go
 // to OpenAI with the viewer's key, or through the team worker with a password (see ../settings.ts).
 
-import { accessMode, getSettings } from '../settings'
-import type { CallKind, GenerationRequest, GenerationResult, JobEvent, JobStage, QuestionError, ReviewResult, SourcePart, Verdict } from '../types'
+import { accessMode, getSettings, type AccessSettings } from '../settings'
+import type { CallKind, GenerationRequest, GenerationResult, JobEvent, JobStage, QuestionError, ReviewResult, SourcePart, SourcePartName, SourceReadResult, Verdict } from '../types'
 import { ModelCallError, modelComplete, startRequest } from './openai'
+import { readSourceImages, SourceReadError } from './readSource'
+import { SourceImageError } from './sourceImage'
 import { PROMPTS } from './rules'
 import { checkGenerationRequest, generateLinkedQuestions, generateMoreQuestions, type CandidateOutcome, type Complete, type LinkedQuestions, type RenderFigure } from './pipeline'
 
@@ -128,6 +130,20 @@ export async function createJob(req: GenerationRequest): Promise<{ jobId: string
     results[result.id] = result
     return result.id
   })
+}
+
+/**
+ * Read the pictures of one side into text for the input form (one read_source call for all of
+ * them). It is not a generation request: the worker counts the call against the day's limit but
+ * gives it no trace id.
+ */
+export async function readImages(files: File[], part: SourcePartName, access: AccessSettings = getSettings()): Promise<SourceReadResult> {
+  try {
+    return await readSourceImages(files, part, modelComplete(accessMode, access))
+  } catch (error) {
+    if (error instanceof SourceImageError || error instanceof SourceReadError || error instanceof ModelCallError) throw new Error(error.message)
+    throw new Error('이미지를 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요.')
+  }
 }
 
 /** More candidates on the same SolutionIdea; they join the same result. */

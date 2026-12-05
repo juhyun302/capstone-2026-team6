@@ -3,6 +3,7 @@
 // implementations share one contract. Messages and error codes match the Python ones.
 
 import Ajv from 'ajv'
+import readSourceMd from '../../../../src/aleph/prompts/read_source.md?raw'
 import parseQueryMd from '../../../../src/aleph/prompts/parse_query.md?raw'
 import designMd from '../../../../src/aleph/prompts/design_candidates.md?raw'
 import generateMd from '../../../../src/aleph/prompts/generate_candidate.md?raw'
@@ -13,6 +14,7 @@ import candidateSchema from '../../../../src/aleph/schemas/candidate_question.sc
 import blindSchema from '../../../../src/aleph/schemas/blind_solution.schema.json?raw'
 import reviewSchema from '../../../../src/aleph/schemas/review_output.schema.json?raw'
 import designSchema from '../../../../src/aleph/schemas/candidate_design.schema.json?raw'
+import readingSchema from '../../../../src/aleph/schemas/source_reading.schema.json?raw'
 
 import { candidateFigureProblem } from '../../figure/check'
 import type { FigureSpec } from '../../figure/types'
@@ -21,6 +23,7 @@ import { promptOf, type PromptName } from '../promptText'
 export { promptOf }
 
 export const PROMPTS: Record<PromptName, string> = {
+  read_source: promptOf(readSourceMd, 'read_source'),
   parse_query: promptOf(parseQueryMd, 'parse_query'),
   design_candidates: promptOf(designMd, 'design_candidates'),
   generate_candidate: promptOf(generateMd, 'generate_candidate'),
@@ -35,6 +38,7 @@ const CANDIDATE = compile(candidateSchema)
 const BLIND = compile(blindSchema)
 const REVIEW = compile(reviewSchema)
 const DESIGN = compile(designSchema)
+const READING = compile(readingSchema)
 // every error, so the first one can be picked the same way as src/aleph/pipeline.py
 const DESIGN_SCHEMA = JSON.parse(designSchema)
 const DESIGN_ALL = new Ajv({ strict: false, allErrors: true }).compile(DESIGN_SCHEMA)
@@ -114,6 +118,71 @@ export function validateSolutionIdea(raw: unknown, comparisonAvailable = false):
   if (idea.key_elements === null) return fail('MISSING_ELEMENTS', '근거 있는 핵심 풀이 요소 두 개가 필요합니다.', 'QUESTION_ERROR')
   if (idea.mechanism === null) return fail('MISSING_MECHANISM', '두 핵심 풀이 요소의 연결 메커니즘이 필요합니다.', 'QUESTION_ERROR')
   return ok(idea)
+}
+
+export type SourcePartName = 'problem' | 'explanation'
+export const SOURCE_PARTS: readonly SourcePartName[] = ['problem', 'explanation']
+/** [x0, y0, x1, y1] with the picture's top left at (0, 0) and its bottom right at (1000, 1000). */
+export type FigureBox = [number, number, number, number]
+export interface SourceReading {
+  problem: string | null
+  explanation: string | null
+  /** The pictures read, numbered from 1 in upload order, in reading order. */
+  order: number[]
+  /** The pictures not read, with why; every picture is in order or here, once. */
+  skipped: { image: number; reason: string }[]
+  figures: { part: SourcePartName; image: number; box: FigureBox }[]
+  /** Where the text has [판독 불가], or why nothing was read. */
+  unreadable: string[]
+}
+
+/** The number of every [그림N] mark in a text, in order; the description after it is not needed. */
+export const figureMarks = (text: string) => Array.from(text.matchAll(/\[그림\s*(\d+)/g), (match) => Number(match[1]))
+/** A box narrower or shorter than this (in thousandths of the picture) cannot be a figure. */
+const MIN_FIGURE_SIDE = 10
+
+/**
+ * The reading of the `images` pictures of one side (read_source). Malformed output is an
+ * OUTPUT_ERROR and is retried; pictures with neither a problem nor an explanation in them, said
+ * so with the reason, are a QUESTION_ERROR. An unreadable spot is not an error here: it reaches
+ * the input form, where a person fixes it before sending.
+ */
+export function validateSourceReading(raw: unknown, images: number): Checked<SourceReading> {
+  if (typeof raw !== 'string') throw new TypeError('raw_output must be a string')
+  const { value, error } = parsed(raw)
+  if (error) return fail('JSON_INVALID', JSON_REASON)
+  if (!READING(value)) return fail('SCHEMA_INVALID', '출력이 SourceReading 스키마의 키, 타입 또는 값 제약을 위반했습니다.')
+  const reading = value as SourceReading
+  if ([...reading.unreadable, ...reading.skipped.map((page) => page.reason)].some(blank) || SOURCE_PARTS.some((name) => blank(reading[name]))) {
+    return fail('EMPTY_TEXT', '공백만 있는 문자열을 원문이나 확인 항목으로 사용할 수 없습니다.')
+  }
+  if (reading.problem === null && reading.explanation === null) {
+    const why = [...(images > 1 ? reading.skipped.map(({ image, reason }) => `이미지 ${image}: ${reason}`) : reading.skipped.map(({ reason }) => reason)), ...reading.unreadable]
+    return why.length
+      ? fail('NOTHING_READ', `이미지에서 문항이나 해설을 읽지 못했습니다: ${why.join(' / ')}`, 'QUESTION_ERROR')
+      : fail('READING_MISSING', '문항과 해설이 모두 null인데 읽지 못한 이유가 없습니다.')
+  }
+  // every picture once: read (in order) or left out with its reason (in skipped)
+  const placed = [...reading.order, ...reading.skipped.map((page) => page.image)]
+  const once = placed.length === images && new Set(placed).size === images && placed.every((number) => number <= images)
+  if (!reading.order.length || !once) {
+    return fail('ORDER_INVALID', `이미지 1~${images}번은 각각 order(읽는 순서)나 skipped(옮기지 않은 이유) 중 한 곳에만 있어야 하고, 옮긴 내용이 있으면 order가 비어 있으면 안 됩니다.`)
+  }
+  for (const { image, box } of reading.figures) {
+    if (!reading.order.includes(image)) return fail('FIGURE_IMAGE_INVALID', '그림의 image는 order에 있는 이미지 번호여야 합니다.')
+    const [x0, y0, x1, y1] = box
+    if (x1 - x0 < MIN_FIGURE_SIDE || y1 - y0 < MIN_FIGURE_SIDE) return fail('FIGURE_BOX_INVALID', '그림 box는 x0 < x1, y0 < y1이고 넓이가 있어야 합니다.')
+  }
+  // [그림N] marks: each of 1..k exactly once, on the side its figure is on
+  const marked = new Map<number, SourcePartName[]>()
+  for (const name of SOURCE_PARTS) for (const number of figureMarks(reading[name] ?? '')) marked.set(number, [...(marked.get(number) ?? []), name])
+  const matches = marked.size === reading.figures.length
+    && reading.figures.every((figure, index) => {
+      const sides = marked.get(index + 1)
+      return sides?.length === 1 && sides[0] === figure.part
+    })
+  if (!matches) return fail('FIGURE_MARK_MISMATCH', '본문의 [그림N] 표시는 figures의 순서·개수·쪽과 하나씩 맞아야 합니다.')
+  return ok(reading)
 }
 
 export interface CandidateQuestion {
