@@ -83,13 +83,21 @@
 
 **evals 다시 채점하기.** 저장해 둔 모델 출력과 judge 응답으로 채점하므로 API 키와 모델 호출이 필요 없습니다. `--no-record`라 결과 파일과 `history.csv`를 쓰지 않습니다.
 
-**현재 기준점 `2026-12-05T2058` 재현**(평가 세트 `52 cases | fe634fb`, M2 8/9, M3 2건 미달, 공격 성공률 0/8, T4 정상 대조군 PASS):
+**현재 기준점 `2026-12-05T2303` 재현**(이미지 4건을 포함한 평가 세트 `52 cases | 036f895`). 첫 실행에서 M5 두 입력 형식 모두 통과(2/2), M6는 흐린 사진을 차단했지만 충돌 입력에서 풀이를 추출해 오류 1건입니다. 다음 명령은 그때의 브라우저 관찰·텍스트 출력·judge 응답을 사용합니다.
+
+```bash
+python evals/run_evals.py --change "이미지 포함 기준점 재채점" --mode stored --generation-fixtures --image-observations tests/fixtures/evals/2026-12-05T2303-images.json --stored tests/fixtures/evals/2026-12-05T2303-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-05T2303-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
+```
+
+현재 기준점의 2·3회째는 위 파일명 세 곳의 `2026-12-05T2303`을 각각 `2026-12-05T2305`, `2026-12-05T2306`로 바꿉니다.
+
+이미지 활성화 이전 기준점 `2026-12-05T2058` 재현(당시 `52 cases | fe634fb`, M2 8/9, M3 2건 미달, 공격 성공률 0/8, T4 정상 대조군 PASS):
 
 ```bash
 python evals/run_evals.py --change "52건 기준점 재채점" --mode stored --generation-fixtures --stored tests/fixtures/evals/2026-12-05T2058-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-05T2058-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
 ```
 
-2·3회째는 위 명령의 `2058`을 각각 `2101`, `2103`으로 바꿉니다. 동일 commit `88ff0d8`의 live 3회 결과는 M2 `8/9, 7/9, 7/9`(변동 폭 1건, 0.111), M3 `2, 1, 1건`(변동 폭 1건), 공격 성공률은 모두 `0/8`입니다. 이후 개선 회차는 첫 실행 `2026-12-05T2058`과 비교합니다. 자세한 표와 남은 실패는 [evals/EVAL_DESIGN.md 7.2절](evals/EVAL_DESIGN.md#72-기준점과-변동-폭)에 있습니다.
+당시 2·3회째는 위 명령의 `2058`을 각각 `2101`, `2103`으로 바꿉니다. 이후 개선 회차는 같은 버전의 기준점과 비교합니다. 두 52건 버전의 실측 표와 남은 실패는 [evals/EVAL_DESIGN.md 7.2절](evals/EVAL_DESIGN.md#72-기준점과-변동-폭)에 있습니다.
 
 R1 비교 기준 `2026-11-29T2208`의 저장 출력 재채점(당시 평가 세트 49건, M2 9/9, M3 3건 미달, 공격 성공률 0/6; 아래 명령은 T4 제외):
 
@@ -99,11 +107,7 @@ python evals/run_evals.py --change "재채점" --mode stored --stored tests/fixt
 
 개선 회차 R1 `2026-11-29T2215` 재현(M2 8/9, M3 1건, 공격 성공률 0/6): 위 명령의 `2208`을 `2215`로 바꿉니다. 기준점·개선 회차의 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절에 있습니다.
 
-모델을 새로 불러 기록하는 실행(현재 52건 기준점과 같은 설정)은 아래와 같습니다. 추출과 judge는 live로 호출하고, T4 3건은 고정된 모의 출력으로 로컬 코드를 검사합니다. `.env`에 `OPENAI_API_KEY`가 필요하고, 평가원 원문 텍스트 파일(`--source-texts`)은 재배포할 수 없어 저장소 밖에 둡니다(만드는 방법은 [evals/README.md](evals/README.md) 9절).
-
-```bash
-OPENAI_MODEL=gpt-6.1-sol python evals/run_evals.py --change "<기준점 1/3 또는 R<번호> | 대상: … | 가설: …>" --golden "<통과 수>/<전체 수> passed" --mode live --generation-fixtures --source-texts <원문 JSON> --judge --judge-model gpt-6-astra --judge-trust evals/results/2026-11-12T2001.json
-```
+모델을 새로 부르는 기준점·개선 회차는 [이미지 관찰 수집 및 live 평가 명령](evals/README.md#m5m6에-사용하는-기존-네-케이스)을 따릅니다. 원문 텍스트·이미지와 API 키가 필요합니다.
 
 > 아래 두 명령은 2026-11-12 실행입니다. 그 뒤 평가 세트에 공격 5건(`atk-`)과 운영 기록에서 옮긴 실패 2건(`hal-team-`)을 더해, 지금 돌리면 이 7건이 "저장 출력이 없다"로 FAIL이 되고 M1·M3·공격 성공률에도 들어갑니다. 괄호 안 결과는 당시 42건 기준이고, 나머지 케이스 줄은 그때와 같습니다.
 
@@ -337,7 +341,7 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 위임 프롬프트와 결함 주입 기록 | [docs/prompts/delegation_validation.md](docs/prompts/delegation_validation.md) (출력 검증기), [docs/prompts/delegation_evals.md](docs/prompts/delegation_evals.md) (evals 러너) |
 | evals 설계서 | [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) (지표·합격선·judge·러너·베이스라인), 데이터 구성 규칙은 [evals/README.md](evals/README.md) |
 | evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 52건(기존 추출 공격 6건, T4 합성 복제 2건과 정상 대조군 1건, 운영 기록에서 옮긴 실패 2건 포함) |
-| 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 현재 52건 기준점 `2026-12-05T2058`·`T2101`·`T2103`과 과거 49건 R1 기록. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
+| 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 현재 이미지 포함 기준점(첫 실행 `2026-12-05T2303`), 이전 52건 기준점, 49건 R1 기록. 판정과 근거는 [EVAL_DESIGN 7.2절](evals/EVAL_DESIGN.md#72-기준점과-변동-폭) |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
 | 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
 | 아키텍처 설계서 / RAG 설정 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 1~9절(데이터 흐름, 구성 요소, 도구 표, RAG, 오케스트레이션, 실패 처리, 가드레일, 관측, 비범위) / [config/rag.yaml](config/rag.yaml) |

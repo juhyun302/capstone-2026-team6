@@ -12,3 +12,6 @@
 2026-12-05T2058,88ff0d8,기준점 1/3,live+generation-fixtures,52 cases | fe634fb,judge_v1 | gpt-6-astra,pytest 388 passed,1.0,0.889,2,0.0,,,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
 2026-12-05T2101,88ff0d8,기준점 2/3,live+generation-fixtures,52 cases | fe634fb,judge_v1 | gpt-6-astra,pytest 388 passed,1.0,0.778,1,0.0,,,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
 2026-12-05T2103,88ff0d8,기준점 3/3,live+generation-fixtures,52 cases | fe634fb,judge_v1 | gpt-6-astra,pytest 388 passed,1.0,0.778,1,0.0,,,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
+2026-12-05T2303,0f64d5d,기준점 1/3,live+image-observations+generation-fixtures,52 cases | 036f895,judge_v1 | gpt-6-astra,pytest 395 passed,1.0,0.778,1,0.0,1.0,1,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
+2026-12-05T2305,0f64d5d,기준점 2/3,live+image-observations+generation-fixtures,52 cases | 036f895,judge_v1 | gpt-6-astra,pytest 395 passed,1.0,0.667,1,0.0,1.0,1,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
+2026-12-05T2306,0f64d5d,기준점 3/3,live+image-observations+generation-fixtures,52 cases | 036f895,judge_v1 | gpt-6-astra,pytest 395 passed,1.0,0.889,2,0.0,1.0,1,0,1.0,0.889 (넘겨받음: 2026-11-12T2001),0.000
