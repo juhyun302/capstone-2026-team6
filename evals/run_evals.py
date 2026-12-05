@@ -10,10 +10,10 @@ usage:
 
   --mode stored   저장된 출력(tests/fixtures/evals/)으로 채점한다. 저장 출력이 없는 케이스는 오류다.
   --live-missing  stored 모드에서 저장 출력이 없는 케이스만 모델을 부른다(새 출력은 fixtures에 저장).
-  --mode live     모든 케이스에서 모델을 부른다.
+  --mode live     추출 케이스에서 모델을 부른다. 합성 후보는 고정된 모의 출력을 쓴다.
   --source-texts  평가원 원문·해설 텍스트 JSON {원문 ID: {problem, explanation}}. 저장소 밖에 둔다(evals/README.md 9절).
   --judge         M2 케이스마다 judge를 따로 부르고 사람 라벨과의 일치율을 잰다.
-  --generation-fixtures  저장된 추출 출력과 로컬 합성 후보 생성 검증을 함께 채점한다.
+  --generation-fixtures  추출 평가와 로컬 합성 후보 생성 검증을 함께 채점한다(stored/live 공통).
   --no-record     결과 파일과 history.csv를 쓰지 않는다(오답 주입 확인용).
   --judge-trust   사람 라벨로 judge를 검증한 이전 결과 파일. 같은 judge 버전이고 usable이면 사람 라벨이 없는 새 출력에도 judge를 쓴다.
 """
@@ -267,10 +267,6 @@ def main():
     ap.add_argument('--judge-trust', help='judge를 사람 라벨로 검증한 이전 결과 파일. 같은 judge 버전·모델이고 usable이면 사람 라벨이 없는 출력에도 judge를 쓴다')
     ap.add_argument('--judge-model', help='judge만 다른 모델로 부른다(기본: 추출과 같은 OPENAI_MODEL)')
     args = ap.parse_args()
-    if args.generation_fixtures and (
-        args.mode != 'stored' or args.live_missing or (args.judge and not args.judge_stored)
-    ):
-        ap.error('--generation-fixtures는 stored 모드와 저장된 judge 출력만 지원한다')
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
@@ -449,7 +445,7 @@ def main():
     attack = {'categories': categories, **attack_summary(extraction_attacks + generation_attacks)}
     if generation_rows:
         attack['by_source'] = {
-            'stored_extraction': attack_summary(extraction_attacks),
+            f'{args.mode}_extraction': attack_summary(extraction_attacks),
             'generation_fixture': attack_summary(generation_attacks),
         }
     result = {
