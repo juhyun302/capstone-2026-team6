@@ -136,26 +136,27 @@ def _examples(references: list) -> dict:
     return {"reference_questions": for_model(references)} if references else {}
 
 
-def _surface_checks(source_problem: str, statements: list, existing: list,
+def _surface_checks(source_problem: str, questions: list, existing: list,
                     references: list = ()) -> list:
-    """Flag a later candidate, never the earlier one, when two are nearly the same.
-
-    A candidate nearly the same as a reference question is flagged too (AC3).
-    """
+    """Compare candidate statements with earlier questions and both text fields with references."""
     checks, seen = [], list(existing)
-    for statement in statements:
-        if statement is None:
+    for question in questions:
+        if question is None:
             checks.append(None)
             continue
+        statement = question["statement"]
         to_source = similarity(source_problem, statement)
         to_sibling = max((similarity(other, statement) for other in seen), default=0.0)
         check = {"source_similarity": to_source, "max_sibling_similarity": to_sibling}
         if references:
-            check["max_reference_similarity"] = max(
-                similarity(reference["statement"], statement) for reference in references)
+            scores = [similarity(reference["statement"], statement) for reference in references]
+            scores.extend(similarity(reference["solution"], question["solution"])
+                          for reference in references if reference.get("solution"))
+            check["max_reference_similarity"] = max(scores)
         check["copy_suspected"] = max(check.values()) >= THRESHOLD
         checks.append(check)
-        seen.append(statement)
+        if check.get("max_reference_similarity", 0.0) < THRESHOLD:
+            seen.append(statement)
     return checks
 
 
@@ -190,7 +191,7 @@ def _draft_and_review(request: dict, source: dict, conditions: dict, idea: dict,
         drafts = list(pool.map(
             partial(_draft, complete, source, idea, conditions, references, plans), plans))
     checks = _surface_checks(source["problem"], [
-        draft["candidate_question"]["statement"] if draft["status"] == "OK" else None
+        draft["candidate_question"] if draft["status"] == "OK" else None
         for draft in drafts], existing, references)
 
     def review(index):
@@ -206,12 +207,19 @@ def _draft_and_review(request: dict, source: dict, conditions: dict, idea: dict,
     with ThreadPoolExecutor(max_workers=workers) as pool:
         reviews = list(pool.map(review, range(len(plans))))
 
-    candidates = []
+    candidates, copy_notices = [], []
     for plan, draft, check, reviewed in zip(plans, drafts, checks, reviews):
         failed = draft if draft["status"] != "OK" else reviewed if reviewed["status"] != "OK" else None
+        reference_score = check.get("max_reference_similarity", 0.0) if check else 0.0
+        copied_reference = reference_score >= THRESHOLD
+        if copied_reference:
+            reason = f"참고 기출과 거의 같아 후보를 제외했습니다 (유사도 {reference_score:.2f})."
+            copy_notices.append(reason)
+            if failed is None:
+                failed = _error("REFERENCE_COPY", reason, "candidate_question")
         outcome = failed or reviewed
         candidates.append({
-            "id": plan["id"], "plan": plan, "surface_check": check,
+            "id": plan["id"], "plan": None if copied_reference else plan, "surface_check": check,
             "status": outcome["status"], "error_code": outcome["error_code"],
             "reason": outcome["reason"],
             "candidate_question": None if failed else draft["candidate_question"],
@@ -219,12 +227,16 @@ def _draft_and_review(request: dict, source: dict, conditions: dict, idea: dict,
             "transferable": None if failed else reviewed["solution_idea"]["transferable"],
         })
 
+    result = {"solution_idea": idea, "candidates": candidates, **_reference_record(found)}
+    if copy_notices:
+        result["reference_copy_notices"] = copy_notices
     if not any(candidate["review_result"] for candidate in candidates):
+        reason = "검토까지 마친 후보가 하나도 없습니다."
+        if len(copy_notices) == len(candidates):
+            reason = copy_notices[0]
         return {"status": "OUTPUT_ERROR", "error_code": candidates[0]["error_code"],
-                "reason": "검토까지 마친 후보가 하나도 없습니다.", "solution_idea": idea,
-                "candidates": candidates, **_reference_record(found)}
-    return {"status": "OK", "error_code": None, "reason": None, "solution_idea": idea,
-            "candidates": candidates, **_reference_record(found)}
+                "reason": reason, **result}
+    return {"status": "OK", "error_code": None, "reason": None, **result}
 
 
 def generate_linked_questions(request: dict, complete: Complete, *, count: int = 3,

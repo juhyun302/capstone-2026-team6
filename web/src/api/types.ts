@@ -106,6 +106,7 @@ export interface GenerationResult {
   candidates: CandidateQuestion[]
   /** Local server with RAG on: the reference questions' ids, sources and scores, never their text. */
   references?: ReferenceRecord
+  reference_copy_notices?: string[]
 }
 
 export interface ReferenceRecord {

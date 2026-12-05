@@ -17,7 +17,7 @@ import yaml
 from aleph import retrieval
 from aleph.generation import load_prompt
 from aleph.pipeline import generate_linked_questions, generate_more_questions
-from aleph.similarity import THRESHOLD
+from aleph.similarity import THRESHOLD, similarity
 from aleph.tools import (
     TOOLS,
     ReviewRefused,
@@ -28,6 +28,7 @@ from aleph.tools import (
 from aleph.server import create_app
 from aleph.trace import RequestTrace, TraceLog, request_output
 from test_request_trace import KEYS, read
+from test_server import REVIEW as SERVER_REVIEW
 from test_server import model as server_model
 from test_server import run_job, run_more
 
@@ -487,3 +488,62 @@ def test_each_review_click_is_one_line_kept_or_refused_without_the_reason(tmp_pa
     assert undone["output"]["approval_status"] == "PROVISIONAL"
     assert undone["output"]["reviewer_type"] == "AI"
     assert "판정이유표식" not in path.read_text(encoding="utf-8")
+
+
+def _model_returning_reference_copy(count, field, reference_text, draft_number):
+    model = server_model(count=count, review={**SERVER_REVIEW, "verdict": "REVISE"})
+    generate = load_prompt("generate_candidate")
+    drafts = 0
+
+    def complete(system, user):
+        nonlocal drafts
+        output = model(system, user)
+        if system != generate:
+            return output
+        drafts += 1
+        if drafts == draft_number:
+            draft = {**json.loads(output), field: reference_text}
+            return json.dumps(draft, ensure_ascii=False)
+        return output
+
+    return complete
+
+
+@pytest.mark.parametrize(("field", "reference_text", "draft_text"), [
+    ("statement", SECRET_STATEMENT, SECRET_STATEMENT),
+    ("solution", SECRET_SOLUTION, SECRET_SOLUTION),
+    ("statement", SECRET_STATEMENT, f"{SECRET_STATEMENT}!"),
+], ids=["statement", "solution", "similar-statement"])
+@pytest.mark.parametrize("more", [False, True], ids=["initial", "more"])
+def test_reference_copy_is_absent_from_result(field, reference_text, draft_text, more):
+    model = _model_returning_reference_copy(2, field, draft_text, 3 if more else 1)
+    client = TestClient(create_app(model, count=2, workers=1, search=stub_search()))
+    events = run_job(client)
+    result_id = events[-1]["result_id"]
+    if more:
+        events = run_more(client, result_id, count=2)
+        assert events[-1]["stage"] == "done"
+
+    url = f"/api/results/{result_id}"
+    result = client.get(url).json()
+    assert [c["id"] for c in result["candidates"]] == (["p1", "p2", "p3"] if more else ["p2"])
+    published = json.dumps([events, result], ensure_ascii=False)
+    assert draft_text not in published and reference_text not in published
+    score = similarity(reference_text, draft_text)
+    assert result["reference_copy_notices"] == [
+        f"참고 기출과 거의 같아 후보를 제외했습니다 (유사도 {score:.2f})."
+    ]
+    if not more:
+        response = client.post(f"{url}/candidates/p1/review", json={"verdict": "USE", "reason": "확인"})
+        assert response.status_code == 404
+
+
+def test_only_reference_copy_returns_a_safe_reason():
+    model = _model_returning_reference_copy(1, "statement", SECRET_STATEMENT, 1)
+    client = TestClient(create_app(model, count=1, workers=1, search=stub_search()))
+    events = run_job(client)
+    assert events[-1] == {"stage": "error", "error": {
+        "status": "OUTPUT_ERROR", "error_code": "REFERENCE_COPY",
+        "reason": "참고 기출과 거의 같아 후보를 제외했습니다 (유사도 1.00).",
+    }}
+    assert SECRET_STATEMENT not in json.dumps(events, ensure_ascii=False)

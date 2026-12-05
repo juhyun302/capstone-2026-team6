@@ -113,6 +113,8 @@ python evals/run_evals.py --change "재채점" --mode stored --stored tests/fixt
 
 `--stored`를 빼면 가장 최근 저장 출력을 씁니다. 그 출력에는 사람 라벨이 없으므로 `--judge-trust`도 주지 않으면 M2를 채점하지 못해 0/9로 나옵니다. 모델을 새로 호출하는 실행 방법은 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 4절에 있습니다.
 
+참고 기출 복제 차단(T4)은 `python -m pytest -q tests/test_tools.py -k reference_copy`로 확인합니다. 팀이 만든 참고 문항과 모의 출력으로 실행합니다.
+
 ### 3. 핵심 기능 체험 순서
 
 약 10분 걸립니다.
@@ -332,5 +334,5 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
 | 아키텍처 설계서 / RAG 설정 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 1~9절(데이터 흐름, 구성 요소, 도구 표, RAG, 오케스트레이션, 실패 처리, 가드레일, 관측, 비범위) / [config/rag.yaml](config/rag.yaml) |
 | 도구 코드 / 계약 테스트 / 검색 케이스 | [src/aleph/tools/](src/aleph/tools/) / [tests/test_tools.py](tests/test_tools.py) / [scripts/check_rag_index.py](scripts/check_rag_index.py) (결과는 ARCHITECTURE 4절) |
-| 위협 목록 / 공격 케이스 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 「위협 목록」(T1~T3, 위협마다 자산·진입점·공격자 목표·대응·공격 케이스 id)과 「공격 케이스와 성공 판정」(6건) |
+| 위협 목록 / 공격 케이스 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 「위협 목록」(T1~T4)과 「공격 케이스와 성공 판정」(추출 단계 6건), T4의 후보 결과 차단은 위 테스트 명령 |
 | 운영 기록(요청별 추적 기록) | [logs/trace.jsonl](logs/trace.jsonl). 필드는 위 「운영 기록 확인하기」 |
