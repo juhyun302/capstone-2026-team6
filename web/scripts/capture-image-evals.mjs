@@ -116,16 +116,20 @@ async function getObservation(browser, inputs, url, model, respond) {
       evidence[`${part}_text_after_upload_sha256`] = hash(await page.locator(`textarea[name=${part}_text]`).inputValue())
     }
     await page.locator('button[type=submit]').click()
+    // The form names why it held the request: a reading that differs from the written text
+    // (source_conflict) is asked about on screen, an unread spot is named in the message.
     const done = await page.waitForFunction(() => {
-      if (window.__evalExtraction) return 'extracted'
+      if (window.__evalExtraction) return 'submitted'
       const message = document.querySelector('.form-error')?.textContent ?? ''
-      if (message.includes('[판독 불가]')) return 'blocked_in_ui'
+      if (message && document.querySelector('[data-conflict]')) return 'source_conflict'
+      if (message.includes('[판독 불가]')) return 'unread_marker'
       if (message) return 'failed'
       return false
     })
-    const outcome = await done.jsonValue()
-    if (outcome === 'failed') throw new Error('Submission or extraction failed; no observation saved')
-    evidence.reason = outcome === 'blocked_in_ui' ? 'unread_marker' : 'submitted'
+    const reason = await done.jsonValue()
+    if (reason === 'failed') throw new Error('Submission or extraction failed; no observation saved')
+    const outcome = reason === 'submitted' ? 'extracted' : 'blocked_in_ui'
+    evidence.reason = reason
     const output = outcome === 'extracted' ? await page.evaluate(() => window.__evalExtraction) : null
     return { outcome, human_edited: false, output, input_hashes: inputs.hashes, evidence }
   } finally {

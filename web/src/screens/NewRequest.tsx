@@ -37,6 +37,19 @@ interface PartState {
   figures: Figure[]
   /** Spots the reader could not read for sure. */
   unreadable: string[]
+  /** The text the last reading put in the box; text that differs from it was written by the user. */
+  readText: string | null
+  /** A reading that differs from what is already in the box, held until the user picks one (AC9). */
+  conflict: Conflict | null
+}
+/** What a reading would have put in a box that already had other text. */
+interface Conflict {
+  /** The side whose pictures were read. */
+  from: SourcePartName
+  text: string
+  figures: Figure[]
+  unreadable: string[]
+  orderNote: string | null
 }
 
 const MAX_BYTES = 20 * 1024 * 1024
@@ -63,8 +76,12 @@ const WORDS = accessMode === 'password'
       note: '키는 이 브라우저에서 OpenAI로만 보냅니다. 비용은 키 주인 계정에 청구됩니다.',
     }
 
-const filled = (text = ''): PartState => ({ mode: 'text', text, pages: [], reading: 'idle', stale: false, note: null, orderNote: null, figures: [], unreadable: [] })
+const filled = (text = ''): PartState => ({ mode: 'text', text, pages: [], reading: 'idle', stale: false, note: null, orderNote: null, figures: [], unreadable: [], readText: null, conflict: null })
 const hasContent = (p: PartState) => p.text.trim().length > 0
+/** Two texts are the same when they differ only in spaces and line breaks. */
+const same = (a: string, b: string) => a.replace(/\s+/g, '') === b.replace(/\s+/g, '')
+/** The box has text the user wrote or changed, which a reading must not replace without asking. */
+const written = (p: PartState) => hasContent(p) && p.text !== p.readText
 const revoke = (pages: Page[]) => pages.forEach((page) => page.preview && URL.revokeObjectURL(page.preview))
 
 export function NewRequest() {
@@ -98,6 +115,7 @@ export function NewRequest() {
   const ready = problemOk && explanationOk && scopeOk && keyOk
   const busy = problem.reading === 'busy' || explanation.reading === 'busy'
   const unreadLeft: SourcePartName | null = problem.text.includes(UNREAD) ? 'problem' : explanation.text.includes(UNREAD) ? 'explanation' : null
+  const conflictLeft: SourcePartName | null = problem.conflict ? 'problem' : explanation.conflict ? 'explanation' : null
 
   useEffect(() => {
     const dirty = problem.text || explanation.text || problem.pages.length || explanation.pages.length
@@ -115,6 +133,11 @@ export function NewRequest() {
   }, [])
 
   const focusText = (part: SourcePartName) => refs[part].current?.querySelector<HTMLElement>('textarea, input')?.focus()
+  /** A reading of this side's pictures that is no longer current stops asking on both sides. */
+  const dropConflicts = (part: SourcePartName) =>
+    (['problem', 'explanation'] as const).forEach((side) =>
+      setters[side]((p) => (p.conflict?.from === part ? { ...p, conflict: null } : p)),
+    )
 
   /** Add pictures to one side and read all of its pictures again, in one call. */
   function addPages(part: SourcePartName, files: File[]) {
@@ -138,8 +161,10 @@ export function NewRequest() {
     pending.current[part] = null
     setters[part]((p) => {
       const pages = p.pages.filter((_, i) => i !== index)
-      return { ...p, pages, reading: p.reading === 'busy' ? 'idle' : p.reading, stale: pages.length > 0 && p.reading !== 'idle', note: null }
+      const asked = p.conflict?.from === part
+      return { ...p, pages, reading: p.reading === 'busy' ? 'idle' : p.reading, stale: pages.length > 0 && (p.reading !== 'idle' || asked), note: null }
     })
+    dropConflicts(part)
   }
 
   async function read(part: SourcePartName, pages: Page[]) {
@@ -150,6 +175,7 @@ export function NewRequest() {
       return
     }
     pending.current[part] = pages
+    dropConflicts(part)
     set((p) => ({ ...p, reading: 'busy', stale: false, note: null }))
     try {
       const result = await api.readImages(pages.map((page) => page.file), part, { ...access, secret: access.secret.trim(), model: access.model.trim() || DEFAULT_MODEL })
@@ -165,7 +191,9 @@ export function NewRequest() {
 
   /**
    * The side the pictures were put on takes what was read, with its pictures in the reading order
-   * the reader chose; the other side takes its part only when it is empty.
+   * the reader chose; the other side takes its part only when it is empty. Where a box already has
+   * other text the user wrote, the reading does not replace it: the box keeps both and the form is
+   * not sent until the user picks one, so neither is guessed to be right (AC9).
    */
   function fill(part: SourcePartName, pages: Page[], result: SourceReadResult) {
     const other: SourcePartName = part === 'problem' ? 'explanation' : 'problem'
@@ -184,16 +212,24 @@ export function NewRequest() {
       moved ? `읽는 순서: 올린 순서로 ${result.order.join(' → ')}번.` : '',
       left ? `${left}장은 옮기지 않았습니다.` : '',
     ].filter(Boolean).join(' ') || null
-    setters[part]((p) =>
-      own === null
-        ? { ...p, pages: ordered, reading: 'failed', orderNote: null, note: `이 이미지에서 ${NAME[part]}을 찾지 못했습니다.${why}${found !== null ? ` 읽은 ${NAME[other]}은 ${NAME[other]} 칸을 확인해 주세요.` : ''}` }
-        : { ...p, pages: ordered, mode: 'text', text: own, reading: 'done', note: null, orderNote, figures: figuresOf(part), unreadable: result.unreadable },
-    )
+    setters[part]((p) => {
+      if (own === null) {
+        return { ...p, pages: ordered, reading: 'failed', orderNote: null, note: `이 이미지에서 ${NAME[part]}을 찾지 못했습니다.${why}${found !== null ? ` 읽은 ${NAME[other]}은 ${NAME[other]} 칸을 확인해 주세요.` : ''}` }
+      }
+      const reading = { from: part, text: own, figures: figuresOf(part), unreadable: result.unreadable, orderNote }
+      if (written(p) && !same(p.text, own)) {
+        return { ...p, pages: ordered, mode: 'text', reading: p.readText === null ? 'idle' : 'done', note: null, conflict: reading }
+      }
+      return { ...p, pages: ordered, mode: 'text', text: own, readText: own, reading: 'done', note: null, orderNote, figures: reading.figures, unreadable: result.unreadable, conflict: null }
+    })
     if (found === null) return
     setters[other]((p) => {
       if (p.reading === 'busy') return p
-      if (p.text.trim()) return { ...p, note: `${NAME[part]} 칸 이미지에 있던 ${NAME[other]}은 이미 적힌 ${NAME[other]}이 있어 넣지 않았습니다.` }
-      return { ...p, mode: 'text', text: found, reading: 'done', note: `${NAME[part]} 칸에 올린 이미지에서 읽었습니다.`, orderNote: null, figures: figuresOf(other), unreadable: [] }
+      if (!hasContent(p)) {
+        return { ...p, mode: 'text', text: found, readText: found, reading: 'done', note: `${NAME[part]} 칸에 올린 이미지에서 읽었습니다.`, orderNote: null, figures: figuresOf(other), unreadable: [], conflict: null }
+      }
+      if (same(p.text, found)) return { ...p, note: `${NAME[part]} 칸 이미지에 있던 ${NAME[other]}은 이미 적힌 ${NAME[other]}과 같습니다.` }
+      return { ...p, mode: 'text', conflict: { from: part, text: found, figures: figuresOf(other), unreadable: [], orderNote: null } }
     })
   }
 
@@ -217,6 +253,12 @@ export function NewRequest() {
       }
       setError(!problemOk ? '원문 문항을 넣어 주세요.' : '원문 해설을 넣어 주세요.')
       focusText(problemOk ? 'explanation' : 'problem')
+      return
+    }
+    if (conflictLeft) {
+      setError(`원문 ${NAME[conflictLeft]}에 적어 둔 내용과 이미지에서 읽은 내용이 다릅니다. 어느 쪽을 쓸지 골라 주세요.`)
+      setters[conflictLeft]((p) => ({ ...p, mode: 'text' }))
+      requestAnimationFrame(() => refs[conflictLeft].current?.querySelector<HTMLElement>('[data-conflict] button')?.focus())
       return
     }
     if (unreadLeft) {
@@ -421,7 +463,7 @@ function SourcePartEditor({
   onRemove: (index: number) => void
   onRetry: () => void
   invalid: boolean
-  name: string
+  name: SourcePartName
 }) {
   const id = useId()
   const [over, setOver] = useState(false)
@@ -471,6 +513,16 @@ function SourcePartEditor({
   const busy = value.reading === 'busy'
   const pageCount = value.pages.length
   const readCount = value.pages.filter((page) => !page.skipped).length
+
+  const conflict = value.conflict
+  /** Put the reading in the box, as if the box had been empty. */
+  const takeReading = (c: Conflict) =>
+    onChange({
+      ...value, text: c.text, readText: c.text, figures: c.figures, unreadable: c.unreadable, orderNote: c.orderNote,
+      reading: 'done', note: c.from === name ? null : `${NAME[c.from]} 칸에 올린 이미지에서 읽었습니다.`, conflict: null,
+    })
+  const keepWritten = (c: Conflict) =>
+    onChange({ ...value, note: `${c.from === name ? '' : `${NAME[c.from]} 칸 `}이미지에서 읽은 내용은 넣지 않고 적어 둔 내용을 씁니다.`, conflict: null })
 
   const retry = (label: string) => (
     <div>
@@ -536,6 +588,26 @@ function SourcePartEditor({
             <div className="preview" data-empty={!previewText} aria-live="polite" aria-label="수식 미리보기">
               {previewText ? <MathText statement text={previewText} /> : '수식 미리보기'}
             </div>
+            {conflict && (
+              <div className="readnote" data-tone="warn" data-conflict="" role="alert">
+                <TriangleAlert aria-hidden="true" />
+                <div className="conflict">
+                  {conflict.from === name ? '올린 이미지' : `${NAME[conflict.from]} 칸에 올린 이미지`}에서 읽은 {NAME[name]}이 적어 둔
+                  내용과 다릅니다. 어느 쪽이 맞는지 원본을 보고 골라 주세요. 고르기 전에는 보내지 않습니다.
+                  <Difference written={value.text} read={conflict.text} />
+                  <div className="conflict__actions">
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => takeReading(conflict)}>
+                      <ImageUp aria-hidden="true" />
+                      이미지에서 읽은 내용 쓰기
+                    </button>
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => keepWritten(conflict)}>
+                      <Sigma aria-hidden="true" />
+                      적어 둔 내용 쓰기
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
             {fromPicture ? (
               <div className="readnote" role="status">
                 <Info aria-hidden="true" />
@@ -639,6 +711,19 @@ function SourcePartEditor({
                   {pageCount > 0 && retry('다시 읽기')}
                 </div>
               </div>
+            ) : conflict?.from === name ? (
+              <div className="readnote" data-tone="warn" role="status">
+                <TriangleAlert aria-hidden="true" />
+                <div>
+                  읽은 내용이 적어 둔 {NAME[name]}과 달라 넣지 않았습니다. 수식·텍스트 탭에서 어느 쪽을 쓸지 골라 주세요.
+                  <div>
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => onChange({ ...value, mode: 'text' })}>
+                      <Sigma aria-hidden="true" />
+                      수식·텍스트 탭으로
+                    </button>
+                  </div>
+                </div>
+              </div>
             ) : value.stale ? (
               <div className="readnote" data-tone="warn" role="status">
                 <TriangleAlert aria-hidden="true" />
@@ -665,5 +750,40 @@ function SourcePartEditor({
         )}
       </div>
     </section>
+  )
+}
+
+/** How far around the first and last differing characters the two texts are shown. */
+const AROUND = 24
+const LONGEST = 200
+
+/**
+ * The written text and the reading side by side, from the first to the last character where they
+ * differ, so a single changed number is easy to see.
+ */
+function Difference({ written, read }: { written: string; read: string }) {
+  let start = 0
+  while (start < written.length && start < read.length && written[start] === read[start]) start++
+  let end = 0
+  while (end < written.length - start && end < read.length - start && written[written.length - 1 - end] === read[read.length - 1 - end]) end++
+  const show = (text: string) => {
+    const changed = text.slice(start, text.length - end)
+    return (
+      <code className="difference__text">
+        {start > AROUND && '…'}
+        {text.slice(Math.max(0, start - AROUND), start)}
+        <mark data-empty={changed ? undefined : 'true'}>{changed.length > LONGEST ? `${changed.slice(0, LONGEST)}…` : changed || '(없음)'}</mark>
+        {text.slice(text.length - end, text.length - end + AROUND)}
+        {end > AROUND && '…'}
+      </code>
+    )
+  }
+  return (
+    <dl className="difference">
+      <dt>적어 둔 내용</dt>
+      <dd>{show(written)}</dd>
+      <dt>이미지에서 읽은 내용</dt>
+      <dd>{show(read)}</dd>
+    </dl>
   )
 }
