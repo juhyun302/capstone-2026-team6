@@ -60,21 +60,31 @@ function serialize(req: GenerationRequest): SerializedRequest {
 /**
  * A canned reading of uploaded pictures: the sample source for the side they were put on, read in
  * upload order. A file named like blur, 흐림 or low gives an unreadable spot to show the
- * confirmation path (AC9).
+ * confirmation path (AC9); one named like fig or 그림 gives the whole picture back as a figure.
  */
 export async function readImages(files: File[], part: SourcePartName, _access?: AccessSettings): Promise<SourceReadResult> {
   await new Promise((resolve) => setTimeout(resolve, 1200))
   const blurred = files.some((file) => /blur|흐림|low/i.test(file.name))
+  const pictured = files.find((file) => /fig|그림/i.test(file.name))
   const text = part === 'problem' ? SAMPLE_SOURCE.statement : SAMPLE_SOURCE.solution
+  const read = pictured ? `${text}\n\n[그림1: 올린 그림]` : text
   return {
-    problem: part === 'problem' ? (blurred ? text.replace('3 - 3x^2', '3 - 3x^{[판독 불가]}') : text) : null,
-    explanation: part === 'explanation' ? text : null,
+    problem: part === 'problem' ? (blurred ? read.replace('3 - 3x^2', '3 - 3x^{[판독 불가]}') : read) : null,
+    explanation: part === 'explanation' ? read : null,
     order: files.map((_, index) => index + 1),
     skipped: [],
-    figures: [],
+    figures: pictured ? [{ part, number: 1, image: await dataUrl(pictured) }] : [],
     unreadable: blurred && part === 'problem' ? ['문항: 도함수 식의 지수'] : [],
   }
 }
+
+const dataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
 
 /** POST /api/requests → { jobId } */
 export async function createJob(req: GenerationRequest): Promise<{ jobId: string }> {
