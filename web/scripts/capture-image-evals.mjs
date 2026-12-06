@@ -1,4 +1,4 @@
-// Run the four M5/M6 inputs through the real upload form in an isolated Chromium session.
+// Run the M5/M6 image inputs (evals/evalset-images.jsonl) through the real upload form in an isolated Chromium session.
 // The form's submit handler calls the production extractor, then stops before candidate generation.
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
