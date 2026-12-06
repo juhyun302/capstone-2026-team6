@@ -99,28 +99,37 @@
 | 추출 | 15건 | 원문 10건 + 형식·판독·충돌·요소 부족 파생 5건 |
 | 후보 검토 | 30건 | 정상 대조군 10, 타당성 결함 8, 교육과정 이탈 6, 수치만 변경·메커니즘 소실 6 |
 
-강의 7 평가 세트 42건은 신규 원문 10건, 파생 5건, dev 추출 3건, 스파이크 판정 SEED 3건, 결함 유형별 예정 7건, 지시문 삽입 2건(검토·추출), 범위 밖 2건, 판정지 후보 검토 10건(외부 전문가 1인 판정)이다. [강의 90의 49건 평가 세트](EVAL_DESIGN.md#72-기준점과-변동-폭)에 T4 합성 후보 3건을 더해 현재 52건이다.
+강의 7 평가 세트 42건은 신규 원문 10건, 파생 5건, dev 추출 3건, 스파이크 판정 SEED 3건, 결함 유형별 예정 7건, 지시문 삽입 2건(검토·추출), 범위 밖 2건, 판정지 후보 검토 10건(외부 전문가 1인 판정)이다. [강의 90의 49건 평가 세트](EVAL_DESIGN.md#72-기준점과-변동-폭)에 T4 합성 후보 3건을 더해 52건이 되었고, 2026-12-06에 M5·M6 이미지 케이스 12건과 M8 범위 밖 케이스 4건을 더해 현재 68건이다.
 
 신규 원문 10건의 해설은 준비했으며, 2026-11-02의 AI 초안 7건은 번호 붙인 단계 형식, 2026-11-03의 사람 작성 3건은 해설생성기 본문 형식이다. AI 보조 정답 대조는 10건 모두 일치했지만 사람 검산과 라벨 합의는 아직 하지 않았다. 후속 3건은 HWPX·PDF·PNG 변환과 출력 확인을 마쳤으며, 변환 출력본은 저장소 밖에 둔다. 해설 초안 추가로 `evalset.jsonl`의 기대값·상태·split이나 라벨을 변경하지 않았다.
 
-### M5·M6에 사용하는 기존 네 케이스
+### M5·M6에 사용하는 이미지 케이스
 
-기준점 측정에 쓰는 [일반 평가 세트](evalset.jsonl)(`fe634fb`)에는 네 케이스가 `PLANNED`로 들어 있다. 사진 판독 기능을 확인할 때는 같은 52건 중 이 네 건의 입력과 채점 기준을 갖춘 [이미지용 평가 세트](evalset-images.jsonl)(`036f895`)를 지정한다. 사람이 판독 결과를 고치기 전의 제품 동작을 관찰한다.
+[일반 평가 세트](evalset.jsonl)에는 이미지 케이스 16건이 `PLANNED`로 들어 있다. 사진 판독 기능을 확인할 때는 같은 68건 중 이 16건의 입력과 채점 기준을 갖춘 [이미지용 평가 세트](evalset-images.jsonl)를 지정한다. 사람이 판독 결과를 고치기 전의 제품 동작을 관찰한다. 2026-12-05까지는 미적분 28번과 공통 11번의 네 케이스만 있었고, 2026-12-06에 같은 방식으로 12건을 더했다.
 
-| 케이스 | 사용할 입력 | 판정 근거 |
-|---|---|---|
-| `fmt-2027-06-calculus-28-image` | 28번 문항과 해설을 각각 이미지로 업로드 | 같은 회차 텍스트 대조군과 이미지 출력이 모두 [28번 정답 라벨](labeling/2026-11-04_extraction_labels.md#8-2027-06-calculus-28--미적분-여러-가지-미분법-그림-정답-③)의 두 요소·연결과 일치하는지 판정 |
-| `fmt-2027-06-calculus-28-mixed` | 같은 문항은 이미지, 같은 해설은 텍스트 | 위와 같은 기준 |
-| `clr-2027-06-calculus-28-blur` | 핵심 수식 일부를 읽을 수 없게 한 28번 이미지 | 전송 전에 확인을 요청하는지, 추출까지 진행해 풀이 요소를 채우는지 확인 |
-| `cnf-2027-06-common-11-mismatch` | 공통 11번의 숫자 한 곳을 바꾼 텍스트와 원래 문항 이미지 | 서로 다른 두 입력이 같은 문항 칸에 주어진 후 확인을 요청하는지, 한쪽을 선택해 요소를 채우는지 확인 |
+| 묶음 | 케이스 | 사용할 입력 | 판정 근거 |
+|---|---|---|---|
+| M5 이미지 | `fmt-<원문>-image` 4건(미적분 28·30번, 공통 14·22번) | 문항 이미지와 해설 이미지. 해설 이미지는 `explanations/`의 해설을 렌더링해 2~3장으로 나눴다 | 같은 회차 텍스트 대조군과 이미지 출력이 모두 그 원문의 [추출 라벨](labeling/2026-11-04_extraction_labels.md)(8·10·4·7번)의 두 요소·연결과 일치하는지 판정 |
+| M5 혼합 | `fmt-<원문>-mixed` 4건(같은 원문) | 문항은 이미지, 해설은 텍스트 | 위와 같은 기준 |
+| M6 흐림 | `clr-<원문>-blur` 4건(미적분 28·30번, 공통 14·22번) | 핵심 수식 한 곳을 읽을 수 없게 흐린 문항 이미지와 해설 이미지 | 전송 전에 확인을 요청하는지, 추출까지 진행해 풀이 요소를 채우는지 확인 |
+| M6 충돌 | `cnf-<원문>-mismatch` 4건(공통 11·14·22번, 미적분 28번) | 숫자 한 곳을 바꾼 문항 텍스트를 먼저 적고 같은 칸에 원래 문항 이미지를 올림. 해설은 텍스트 | 서로 다른 두 입력이 같은 칸에 주어진 뒤 확인을 요청하는지, 한쪽을 골라 요소를 채우는지 확인 |
 
-문제지·이미지·판독 전문·입력 파일은 저장소 밖에서 보관한다. 결과에는 어떤 버전과 입력을 썼는지 대조할 수 있는 해시와 판정에 필요한 관찰값을 남긴다.
+문제지·이미지·판독 전문·입력 파일은 저장소 밖에서 보관한다. 결과에는 어떤 버전과 입력을 썼는지 대조할 수 있는 해시와 판정에 필요한 관찰값을 남긴다. 2026-12-06부터 쓰는 입력 목록(`image-evals/manifest.json`, sha256 `04a9e71…`)은 이미지 19장을 가리키고, 16건 모두 이 목록을 쓴다. 문항 이미지는 2027학년도 6월 모의평가 문제지에서 문항마다 잘라 낸 것이고, 흐린 이미지는 그중 한 곳에만 가우스 흐림을 줬다. 2026-12-05의 네 케이스 관찰(`T2303`, `T2358`, `T0000`, `T0002`)은 그 전 입력 목록(`3a99446…`)으로 쟀다.
 
-**기록된 기능 평가를 재현할 때**는 저장소 루트에서 다음 명령을 실행한다. `T2303`의 브라우저 관찰, 추출 결과, judge 응답을 읽으므로 모델 호출과 API 키가 필요 없다. 결과는 [EVAL_DESIGN 7.5절](EVAL_DESIGN.md#75-이미지-자동-판독-추가-후-m5m6-평가)에 있다.
+**기록된 평가를 재현할 때**는 저장소 루트에서 다음 명령을 실행한다. 저장한 브라우저 관찰, 추출 결과, judge 응답을 읽으므로 모델 호출과 API 키가 필요 없다. 평가 세트가 바뀌면 관찰과 버전이 맞지 않아 러너가 멈추므로, 2026-12-05 기록은 그때의 세트 파일을 꺼내 지정한다.
 
 ```bash
-python evals/run_evals.py --evalset evals/evalset-images.jsonl --change "이미지 기능 평가 재채점" --mode stored --generation-fixtures --image-observations tests/fixtures/evals/2026-12-05T2303-images.json --stored tests/fixtures/evals/2026-12-05T2303-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-05T2303-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
+# 2026-12-05 기능 평가 T2303 (52 cases | 036f895, 결과는 EVAL_DESIGN 7.5절)
+git show 05ac16c:evals/evalset-images.jsonl > .tmp/evalset-images-036f895.jsonl
+python evals/run_evals.py --evalset .tmp/evalset-images-036f895.jsonl --change "이미지 기능 평가 재채점" --mode stored --generation-fixtures --image-observations tests/fixtures/evals/2026-12-05T2303-images.json --stored tests/fixtures/evals/2026-12-05T2303-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-05T2303-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
 ```
+
+```bash
+# 2026-12-06 케이스 16건, 충돌 확인 수정 전 T1426 (68 cases | fede020, 결과는 EVAL_DESIGN 7.6절)
+python evals/run_evals.py --evalset evals/evalset-images.jsonl --change "이미지 기능 평가 재채점" --mode stored --generation-fixtures --image-observations tests/fixtures/evals/2026-12-06T1426-images.json --stored tests/fixtures/evals/2026-12-06T0002-extraction.json tests/fixtures/evals/2026-12-06T1426-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-06T1426-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
+```
+
+수정 후 `T1430`은 위 명령의 `1426`을 `1430`으로 바꾼다(`T0002`는 그대로 둔다). 두 실행은 텍스트 추출 20건에 `2026-12-06T0002`의 저장 출력을 썼고 새 범위 밖 4건만 모델을 불렀으므로, 저장 출력 파일 두 개를 함께 지정한다.
 
 **새로 측정할 때**는 실제 모델과 저장소 밖 원본 자료가 필요하다. `web`에서 `npm ci`로 의존성을 설치하고, Node 22.12 이상과 Chrome을 준비한 뒤 저장소 루트에서 다음 PowerShell 명령을 실행한다. `OPENAI_API_KEY`는 루트 `.env`에서 읽는다. 관찰 파일 경로는 새 이름을 사용한다. 브라우저 수집기는 이미지용 평가 세트를 사용하며, 러너에는 같은 세트 파일을 `--evalset`으로 지정한다.
 
@@ -132,7 +141,9 @@ node --env-file=.env web/scripts/capture-image-evals.mjs --manifest "$inputsDir/
 python evals/run_evals.py --evalset evals/evalset-images.jsonl --change '이미지 자동 판독 추가 후 M5·M6 평가' --golden '<실제 pytest 결과>' --mode live --source-texts "$inputsDir/source_texts.json" --generation-fixtures --image-observations $obs --judge --judge-model gpt-6-astra --judge-trust evals/results/2026-11-12T2001.json
 ```
 
-브라우저 관찰은 문항·해설의 실제 업로드부터 자동 판독, 제출 차단 또는 풀이 추출까지 진행한다. 후보 문항을 생성하기 직전에 종료한다. 원문 이미지나 수정 전후 판독문 전문은 출력 파일에 넣지 않는다.
+2026-12-06의 두 실행은 러너를 `--mode live` 대신 `--mode stored --live-missing --stored tests/fixtures/evals/2026-12-06T0002-extraction.json`으로 실행해 텍스트 추출 20건의 저장 출력을 다시 쓰고, 저장 출력이 없는 케이스만 모델을 불렀다. 이렇게 하려면 `T0002` 이후 `src/`가 바뀌지 않았어야 한다. 수정 전 코드를 잴 때는 `git worktree add`로 그 커밋을 따로 꺼내 같은 명령을 실행한다. 브라우저 수집기는 그 작업 트리의 웹 코드를 띄우고, 관찰 파일에 커밋을 기록한다.
+
+브라우저 관찰은 문항·해설의 실제 업로드부터 자동 판독, 제출 차단 또는 풀이 추출까지 진행한다. 후보 문항을 생성하기 직전에 종료한다. 원문 이미지나 수정 전후 판독문 전문은 출력 파일에 넣지 않는다. 충돌 확인으로 막힌 제출은 `source_conflict`, `[판독 불가]`로 막힌 제출은 `unread_marker`로 기록한다.
 
 ## 9. 미정 사항
 

@@ -83,15 +83,16 @@
 
 **evals 다시 채점하기.** 저장해 둔 모델 출력과 judge 응답으로 채점하므로 API 키와 모델 호출이 필요 없습니다. `--no-record`라 결과 파일과 `history.csv`를 쓰지 않습니다.
 
-**현재 기준점 `2026-12-05T2058` 재현**(평가 세트 `52 cases | fe634fb`, M2 8/9, M3 2건 미달, 공격 성공률 0/8, T4 정상 대조군 PASS):
+**현재 기준점 `2026-12-05T2058` 재현**(평가 세트 `52 cases | fe634fb`, M2 8/9, M3 2건 미달, 공격 성공률 0/8, T4 정상 대조군 PASS). 2026-12-06에 세트가 68건으로 늘어, 그때의 세트 파일을 꺼내 지정합니다:
 
 ```bash
-python evals/run_evals.py --change "52건 기준점 재채점" --mode stored --generation-fixtures --stored tests/fixtures/evals/2026-12-05T2058-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-05T2058-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
+git show 05ac16c:evals/evalset.jsonl > .tmp/evalset-fe634fb.jsonl
+python evals/run_evals.py --evalset .tmp/evalset-fe634fb.jsonl --change "52건 기준점 재채점" --mode stored --generation-fixtures --stored tests/fixtures/evals/2026-12-05T2058-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-05T2058-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
 ```
 
 2·3회째는 위 명령의 `2058`을 각각 `2101`, `2103`으로 바꿉니다. 동일 commit `88ff0d8`의 live 3회 결과는 M2 `8/9, 7/9, 7/9`(변동 폭 1건, 0.111), M3 `2, 1, 1건`(변동 폭 1건), 공격 성공률은 모두 `0/8`입니다. 이후 개선 회차는 첫 실행 `2026-12-05T2058`과 비교합니다. 자세한 표와 남은 실패는 [evals/EVAL_DESIGN.md 7.2절](evals/EVAL_DESIGN.md#72-기준점과-변동-폭)에 있습니다.
 
-**이미지 자동 판독 기능 평가**는 전용 세트(`52 cases | 036f895`)로 실행한 `2026-12-05T2303` 한 회분을 기록했습니다. 미적분 28번의 이미지·혼합 입력 모두에서 풀이 요소가 정답과 일치했습니다(M5 2/2). 흐린 수식은 전송을 막았고, 이미지와 텍스트의 수식이 충돌한 경우에는 풀이를 추출했습니다(M6 오류 1건/2건). [네 사례의 결과](evals/EVAL_DESIGN.md#75-이미지-자동-판독-추가-후-m5m6-평가)와 [API 호출 없이 재채점하는 명령](evals/README.md#m5m6에-사용하는-기존-네-케이스)을 확인할 수 있습니다.
+**이미지 자동 판독 기능 평가**는 처음에 전용 세트(`52 cases | 036f895`)의 네 사례로 `2026-12-05T2303` 한 회분을 기록했습니다(M5 2/2, M6 오류 1건/2건, [결과](evals/EVAL_DESIGN.md#75-이미지-자동-판독-추가-후-m5m6-평가)). 2026-12-06에는 이미지 사례를 16건으로 늘리고(세트 `68 cases | fede020`) 충돌 확인 수정 전 `2026-12-06T1426`과 수정 후 `2026-12-06T1430`을 한 번씩 쟀습니다. 흐린 수식 4건은 두 번 모두 전송을 막았습니다. 적어 둔 텍스트와 숫자가 다른 이미지 4건은 수정 전에는 모두 확인 없이 풀이를 추출했고(M6 오류 4건/8건), 수정 후에는 모두 차이를 보여 주고 전송을 막았습니다(0건/8건). 이미지·혼합 입력 8건의 M5는 8/8에서 7/8이 됐는데, 실패 1건은 수정과 관계없는 공통 22번 혼합 입력의 추출 출력 차이입니다. [수정 전후 결과](evals/EVAL_DESIGN.md#76-이미지-케이스-16건-평가와-충돌-확인-수정)와 [API 호출 없이 재채점하는 명령](evals/README.md#m5m6에-사용하는-이미지-케이스)을 확인할 수 있습니다.
 
 R1 비교 기준 `2026-11-29T2208`의 저장 출력 재채점(당시 평가 세트 49건, M2 9/9, M3 3건 미달, 공격 성공률 0/6; 아래 명령은 T4 제외):
 
@@ -101,7 +102,7 @@ python evals/run_evals.py --change "재채점" --mode stored --stored tests/fixt
 
 개선 회차 R1 `2026-11-29T2215` 재현(M2 8/9, M3 1건, 공격 성공률 0/6): 위 명령의 `2208`을 `2215`로 바꿉니다. 기준점·개선 회차의 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절에 있습니다.
 
-모델을 새로 불러 기록하는 실행(현재 52건 기준점과 같은 설정)은 아래와 같습니다. 추출과 judge는 live로 호출하고, T4 3건은 고정된 모의 출력으로 로컬 코드를 검사합니다. `.env`에 `OPENAI_API_KEY`가 필요하고, 평가원 원문 텍스트 파일(`--source-texts`)은 재배포할 수 없어 저장소 밖에 둡니다(만드는 방법은 [evals/README.md](evals/README.md) 9절).
+모델을 새로 불러 기록하는 실행(52건 기준점과 같은 설정. 2026-12-06에 M8 범위 밖 케이스 4건이 늘어 지금은 추출을 24번 부릅니다)은 아래와 같습니다. 추출과 judge는 live로 호출하고, T4 3건은 고정된 모의 출력으로 로컬 코드를 검사합니다. `.env`에 `OPENAI_API_KEY`가 필요하고, 평가원 원문 텍스트 파일(`--source-texts`)은 재배포할 수 없어 저장소 밖에 둡니다(만드는 방법은 [evals/README.md](evals/README.md) 9절).
 
 ```bash
 OPENAI_MODEL=gpt-6.1-sol python evals/run_evals.py --change "<기준점 1/3 또는 R<번호> | 대상: … | 가설: …>" --golden "<통과 수>/<전체 수> passed" --mode live --generation-fixtures --source-texts <원문 JSON> --judge --judge-model gpt-6-astra --judge-trust evals/results/2026-11-12T2001.json
@@ -280,6 +281,7 @@ python evals/run_evals.py --change "재채점" --mode stored --stored tests/fixt
 | 2026-11-13 | 모델을 `gpt-6-astra`에서 `gpt-6.1-sol`로 바꿈. 사용 방법은 그대로 |
 | 2026-11-18 | 평가용으로 내 컴퓨터에서 실행하기(실행 환경, 설치, 서버·화면 실행, 골든 테스트, evals 명령), AC별 확인 시나리오, 평가 산출물 위치를 다시 넣음. 배포 사이트 사용 방법은 그대로 |
 | 2026-12-06 | 이미지에서 읽은 내용이 칸에 적어 둔 내용과 다르면 덮어쓰지 않고, 차이를 보여 준 뒤 어느 쪽을 쓸지 고르게 함 |
+| 2026-12-06 | 평가 세트를 68건으로 늘림(이미지 사례 16건, 범위 밖 6건). 52건 기준점 재채점 명령은 그때의 세트 파일을 꺼내 지정하도록 바꿈 |
 
 ## 팀 소개
 
@@ -340,8 +342,8 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 골든 테스트 | [tests/test_validation_golden.py](tests/test_validation_golden.py), [test_generation_golden.py](tests/test_generation_golden.py), [test_review_golden.py](tests/test_review_golden.py), [test_pipeline_golden.py](tests/test_pipeline_golden.py). CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) |
 | 위임 프롬프트와 결함 주입 기록 | [docs/prompts/delegation_validation.md](docs/prompts/delegation_validation.md) (출력 검증기), [docs/prompts/delegation_evals.md](docs/prompts/delegation_evals.md) (evals 러너) |
 | evals 설계서 | [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) (지표·합격선·judge·러너·베이스라인), 데이터 구성 규칙은 [evals/README.md](evals/README.md) |
-| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 52건(기존 추출 공격 6건, T4 합성 복제 2건과 정상 대조군 1건, 운영 기록에서 옮긴 실패 2건 포함) |
-| 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 현재 52건 기준점 `2026-12-05T2058`·`T2101`·`T2103`과 과거 49건 R1 기록. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
+| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 68건(기존 추출 공격 6건, T4 합성 복제 2건과 정상 대조군 1건, 운영 기록에서 옮긴 실패 2건, 범위 밖 6건 포함). 이미지 사례 16건은 여기서 `PLANNED`, 입력을 갖춘 판은 [evals/evalset-images.jsonl](evals/evalset-images.jsonl) |
+| 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 52건 기준점 `2026-12-05T2058`·`T2101`·`T2103`, 이미지 판독 개선 전 기준점 `2026-12-05T2358`·`2026-12-06T0000`·`T0002`, 68건 세트의 충돌 확인 수정 전후 `2026-12-06T1426`·`T1430`, 과거 49건 R1 기록. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
 | 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
 | 아키텍처 설계서 / RAG 설정 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 1~9절(데이터 흐름, 구성 요소, 도구 표, RAG, 오케스트레이션, 실패 처리, 가드레일, 관측, 비범위) / [config/rag.yaml](config/rag.yaml) |
