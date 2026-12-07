@@ -212,6 +212,7 @@
 - 도구 호출도 `logs/trace.jsonl`에 남는다(입력, 출력, 소요 시간).
   - 검색: 그 요청 줄의 `steps`에 단계 하나로 들어간다. `tool`(`search_reference_questions`), `status`, `error`, `latency_ms`, `result`(색인 이름, 참고 기출의 id·출처·점수, `skipped`)다. 입력(원문, 풀이 아이디어)은 같은 줄의 `input`·`output`에 해시와 판정 필드로 이미 있다.
   - 사람 판정·취소: 누를 때마다 한 줄이다. `endpoint`는 `review`·`undo_review`, `request_id`는 `rev_…`, 모델을 부르지 않아 `model`은 `null`이다. `input`은 결과·후보 id, 판정, 판정자(`SELF`), 이유의 글자 수다. 이유 문장은 남기지 않는다. 기록했으면 `outcome`이 `RECORDED`이고 `output`에 판정·승인 상태·판정자가 남는다. 거부했으면 `outcome`에 거부 코드(`FLAGGED`, `BAD_DECISION` 등)가 남고 단계의 `status`는 `refused`다.
+  - 커밋된 예: [`logs/trace.jsonl`](../logs/trace.jsonl)의 11~16번째 줄(2026-12-06~07, 커밋 `05ac16c` 서버, RAG 문제 색인 켬). 11~13번째 줄은 미적분 생성 요청이고 `steps`에 검색 단계가 있다. 색인에 미적분 기출이 없어 `result.skipped`에 이유가 남고 `items`는 비어 있다. 12·13번째 요청은 로컬 서버에 그림 렌더러가 없어 `FIGURE_UNRENDERED`로 끝났다. 14~16번째 줄은 11번째 줄 결과의 같은 후보에 사람이 화면에서 누른 판정(`HOLD`), 취소, 판정(`REVISE`)이다.
 - `logs/calls.jsonl` — 모델 호출마다 입력·출력 전문. 원문이 들어 있어 git에서 뺀다. RAG를 켜면 참고 기출 본문(해설 색인이면 해설까지)도 여기 들어가므로 이 파일을 공유하지 않는다.
 
 **배포 Worker:**
@@ -236,6 +237,7 @@
 - 기록 브랜치에는 본문이 든 예전 기록 37줄(`logs/trace.jsonl`, 2026-11-25)이 공개되어 있다. 지울지 팀이 정해야 한다.
 - GitHub 토큰이 만료되거나 권한을 잃으면 줄이 Cloudflare에 쌓이기만 하고 올라가지 않는다. Worker 로그에 실패 줄이 찍힐 뿐 알림은 없다.
 - 파이썬 서버 줄에는 토큰 수가 없다. `model_client`가 출력 텍스트만 돌려주기 때문이다. 임베딩 호출은 `calls.jsonl`에 남지 않는다.
+- 검색이 기출을 찾으면 그 문항의 id·출처·점수가 줄에 남고, 이 파일은 커밋한다. 문제 색인의 id를 저장소에 남겨도 되는지 팀이 정하지 않아, 기출을 찾은 줄의 예는 아직 커밋하지 않았다.
 
 ## 9. 비범위
 
