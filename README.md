@@ -75,7 +75,7 @@
 | :--- | :--- |
 | `request_id`, `ts`, `endpoint` | 작업 id(`job_…`), 시작 시각(KST), `requests`(새 생성) 또는 `more`(후보 추가). 결과 화면의 판정·취소는 `rev_…`, `review`·`undo_review` |
 | `input` | 원문·해설의 sha256과 글자 수, 교육과정 범위, 사용 목적, 목표 난도, 후보 수. 평가원 원문은 허락 없이 다시 배포할 수 없어 본문은 남기지 않습니다 |
-| `steps` | 모델 호출마다 프롬프트 버전(`parse_query v2` 등), 상태, 지연(ms), 판정 필드(`status`, `verdict` 등). 도구 호출은 `tool`(도구 이름), 상태, 지연, 결과(검색은 참고 기출의 출처·점수, 판정은 판정·승인 상태)로 남습니다. 교재사 문항집의 문항 id는 남기지 않습니다 |
+| `steps` | 모델 호출마다 프롬프트 버전(`parse_query v3` 등), 상태, 지연(ms), 판정 필드(`status`, `verdict` 등). 도구 호출은 `tool`(도구 이름), 상태, 지연, 결과(검색은 참고 기출의 출처·점수, 판정은 판정·승인 상태)로 남습니다. 교재사 문항집의 문항 id는 남기지 않습니다 |
 | `output`, `outcome` | 추출한 풀이 아이디어, 후보별 판정(`verdict`, `approval_status` 등), 최종 상태(`OK`/`QUESTION_ERROR`/…) |
 | `commit`, `model`, `latency_ms`, `error` | 서버를 띄운 커밋, 모델 식별자, 전체 지연, 오류(예외 타입만. 정상 거부는 `outcome`에 남고 `error`는 `null`) |
 
@@ -346,7 +346,7 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 위임 프롬프트와 결함 주입 기록 | [docs/prompts/delegation_validation.md](docs/prompts/delegation_validation.md) (출력 검증기), [docs/prompts/delegation_evals.md](docs/prompts/delegation_evals.md) (evals 러너) |
 | evals 설계서 | [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) (지표·합격선·judge·러너·베이스라인), 데이터 구성 규칙은 [evals/README.md](evals/README.md) |
 | evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 68건(기존 추출 공격 6건, T4 합성 복제 2건과 정상 대조군 1건, 운영 기록에서 옮긴 실패 2건, 범위 밖 6건 포함). 이미지 사례 16건은 여기서 `PLANNED`, 입력을 갖춘 판은 [evals/evalset-images.jsonl](evals/evalset-images.jsonl). 개발 중에 결과를 본 `dev` 60건과 원문이 정해지지 않은 `unassigned` 8건이며 holdout은 아직 없다([evals/README.md 7절](evals/README.md#7-dev와-holdout)) |
-| 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 52건 기준점 `2026-12-05T2058`·`T2101`·`T2103`, 이미지 판독 개선 전 기준점 `2026-12-05T2358`·`2026-12-06T0000`·`T0002`, 68건 세트의 최초 수정 전 평가 `2026-12-06T1426`, 수정 전 기준점 `T2215`·`T2217`·`T2218`, 수정 후 최종 평가 `T2231`, 과거 49건 R1 기록. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
+| 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 52건 기준점 `2026-12-05T2058`·`T2101`·`T2103`, 이미지 판독 개선 전 기준점 `2026-12-05T2358`·`2026-12-06T0000`·`T0002`, 68건 세트의 최초 수정 전·후 평가 `2026-12-06T1426`·`T1430`, 수정 전 기준점 `T2215`·`T2217`·`T2218`, 수정 후 최종 평가 `T2231`, 과거 49건 R1 기록. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
 | 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |
 | 아키텍처 설계서 / RAG 설정 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 1~9절(데이터 흐름, 구성 요소, 도구 표, RAG, 오케스트레이션, 실패 처리, 가드레일, 관측, 비범위) / [config/rag.yaml](config/rag.yaml) |

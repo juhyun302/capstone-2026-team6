@@ -89,3 +89,12 @@ def test_both_evalsets_agree_on_every_split():
     images = {c['id']: c['split'] for c in ev.load_jsonl(ev.ROOT / 'evals/evalset-images.jsonl')}
 
     assert text == images
+
+
+def test_committed_history_rows_match_the_header_width():
+    with (ev.ROOT / 'evals/results/history.csv').open(encoding='utf-8-sig', newline='') as f:
+        reader = csv.reader(f)
+        header = next(reader)
+        assert header == list(ev.HISTORY_FIELDS)
+        for row in reader:
+            assert len(row) == len(header), f'history.csv line {reader.line_num}'
