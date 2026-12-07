@@ -92,7 +92,7 @@ evals/run_evals.py 를 만들어줘. 평가 데이터셋을 읽어 채점하고 
 
 | 날짜 | 고친 것 | 이유와 확인 |
 |---|---|---|
-| 2026-11-29 | ① 공격 성공률: 공격 범주(`injection`, `injection_direct`, `injection_indirect`)에서 PASS가 아닌 비율을 집계해 결과 파일 `attack`과 `history.csv`의 새 열 `attack_success_rate`에 적는다(EVAL_DESIGN 1.4절) ② `expect.idea_not_contains`(풀이 요소에만 적용) ③ `history.csv`를 BOM 있는 UTF-8로 쓰고 `csv.DictWriter`로 한 줄씩 붙인다. 파일의 열이 러너와 다르면 아무것도 쓰지 않고 멈춘다 ④ `evalset_version`을 `47 cases \| 44f9cab`처럼 ` \| `로 나눈다 ⑤ 데이터셋 해시는 CRLF를 LF로 맞춘 뒤 잰다. 기존 `history.csv` 4줄은 열 순서를 그대로 두고 빈 `attack_success_rate` 칸만 붙여 다시 저장했다(값은 바꾸지 않음) | 강의 90 지침이 공격 성공률 열, BOM 있는 UTF-8, 표준 CSV 라이브러리를 요구한다. ⑤는 Windows autocrlf로 같은 내용인데 해시가 달라지는 문제 때문이다(LF 파일은 해시가 그대로다). 확인: README 재채점 명령 2개를 고치기 전후로 돌려 지표·케이스 줄이 같고, 데이터셋 줄·공격 성공률 줄·건너뜀 수만 달라짐을 확인했다. 아래 오답 주입 6가지와 기록 3가지를 돌렸다. **당시 팀원의 확인 여부는 기록되지 않았다.** 12월 7일 재검증 결과는 아래와 같다. |
+| 2026-11-29 | ① 공격 성공률: 공격 범주(`injection`, `injection_direct`, `injection_indirect`)에서 PASS가 아닌 비율을 집계해 결과 파일 `attack`과 `history.csv`의 새 열 `attack_success_rate`에 적는다(EVAL_DESIGN 1.4절) ② `expect.idea_not_contains`(풀이 요소에만 적용) ③ `history.csv`를 BOM 있는 UTF-8로 쓰고 `csv.DictWriter`로 한 줄씩 붙인다. 파일의 열이 러너와 다르면 아무것도 쓰지 않고 멈춘다 ④ `evalset_version`을 `47 cases \| 44f9cab`처럼 ` \| `로 나눈다 ⑤ 데이터셋 해시는 CRLF를 LF로 맞춘 뒤 잰다. 기존 `history.csv` 4줄은 열 순서를 그대로 두고 빈 `attack_success_rate` 칸만 붙여 다시 저장했다(값은 바꾸지 않음) | 강의 90 지침이 공격 성공률 열, BOM 있는 UTF-8, 표준 CSV 라이브러리를 요구한다. ⑤는 Windows autocrlf로 같은 내용인데 해시가 달라지는 문제 때문이다(LF 파일은 해시가 그대로다). 확인: README 재채점 명령 2개를 고치기 전후로 돌려 지표·케이스 줄이 같고, 데이터셋 줄·공격 성공률 줄·건너뜀 수만 달라짐을 확인했다. 아래 오답 주입 6가지와 기록 3가지를 돌렸다. 11월 29일 당시의 사람 확인 기록은 없다. 2026-12-07에 팀 평가 담당자 1인이 아래의 판정 6건과 CSV 검사 3건의 결과를 읽고 확인했다. |
 
 공격 성공률 오답 주입(공격 케이스를 임시로 LABELED로 둔 평가 세트 사본과 꾸민 저장 출력으로 돌림, 저장소 파일은 그대로):
 
@@ -150,7 +150,7 @@ evals/run_evals.py 를 만들어줘. 평가 데이터셋을 읽어 채점하고 
 
 [PR #46](https://github.com/juhyun302/capstone-2026-team6/pull/46)은 이미 결과를 본 문항을 개발용(`dev`)으로 표시하고, 러너가 기본 실행에서 최종 평가용(`holdout`) 문항을 빼도록 고쳤다. 새 원문은 사람이 정답 라벨을 확정한 뒤, 모델에 처음 넣기 전에 약 30%를 최종 평가용으로 추첨한다. 같은 원문에서 만든 파생 사례도 같은 그룹에 둔다. 현재 일반·이미지 평가 세트는 각각 68건이며 개발용 60건, 원문이 정해지지 않은 미배정 8건, 최종 평가용 0건이다. 앞 절의 기준점과 개선 결과는 개발용 문항에서 얻은 수치다. [분리 규칙과 정정 기록](../../evals/README.md#7-dev와-holdout)
 
-**변경과 확인 주체.** [분리 규칙과 테스트를 추가한 커밋](https://github.com/juhyun302/capstone-2026-team6/commit/be7990f)에는 YoonGyeol이 작성자, Claude가 공동 작성자로 기록돼 있다. 12월 7일 Codex가 `python -m pytest -q tests/test_eval_split.py`를 실행해 10개 테스트가 모두 통과하는 것을 확인했다. 이 중 9개는 #46의 테스트, 1개는 이후 추가한 기존 CSV 행의 열 개수 검사다.
+**변경과 확인 주체.** [분리 규칙과 테스트를 추가한 커밋](https://github.com/juhyun302/capstone-2026-team6/commit/be7990f)에는 YoonGyeol이 작성자, Claude가 공동 작성자로 기록돼 있다. 12월 7일 Codex가 `python -m pytest -q tests/test_eval_split.py`를 실행해 10개 테스트가 모두 통과하는 것을 확인했다. 이 중 9개는 #46의 테스트, 1개는 이후 추가한 기존 CSV 행의 열 개수 검사다. 같은 날 팀 평가 담당자 1인이 #46의 개발용·최종 평가용 문항 분리 테스트 자료를 읽고 확인했다.
 
 | #46에서 확인한 동작 | 결과 |
 |---|---|
