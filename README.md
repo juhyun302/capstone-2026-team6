@@ -75,7 +75,7 @@
 | :--- | :--- |
 | `request_id`, `ts`, `endpoint` | 작업 id(`job_…`), 시작 시각(KST), `requests`(새 생성) 또는 `more`(후보 추가). 결과 화면의 판정·취소는 `rev_…`, `review`·`undo_review` |
 | `input` | 원문·해설의 sha256과 글자 수, 교육과정 범위, 사용 목적, 목표 난도, 후보 수. 평가원 원문은 허락 없이 다시 배포할 수 없어 본문은 남기지 않습니다 |
-| `steps` | 모델 호출마다 프롬프트 버전(`parse_query v2` 등), 상태, 지연(ms), 판정 필드(`status`, `verdict` 등). 도구 호출은 `tool`(도구 이름), 상태, 지연, 결과(검색은 참고 기출의 출처·점수, 판정은 판정·승인 상태)로 남습니다. 교재사 문항집의 문항 id는 남기지 않습니다 |
+| `steps` | 모델 호출마다 프롬프트 버전(`parse_query v3` 등), 상태, 지연(ms), 판정 필드(`status`, `verdict` 등). 도구 호출은 `tool`(도구 이름), 상태, 지연, 결과(검색은 참고 기출의 출처·점수, 판정은 판정·승인 상태)로 남습니다. 교재사 문항집의 문항 id는 남기지 않습니다 |
 | `output`, `outcome` | 추출한 풀이 아이디어, 후보별 판정(`verdict`, `approval_status` 등), 최종 상태(`OK`/`QUESTION_ERROR`/…) |
 | `commit`, `model`, `latency_ms`, `error` | 서버를 띄운 커밋, 모델 식별자, 전체 지연, 오류(예외 타입만. 정상 거부는 `outcome`에 남고 `error`는 `null`) |
 
