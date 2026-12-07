@@ -482,7 +482,7 @@ M2는 1회차에 7/9로 목표(80%)를 밑돌았고 2·3회차에 8/9로 목표�
 - R1에서 고쳐지지 않은 것: 공통 10번은 여전히 "밑 통일·연립 / 몫의 로그"로 두 요소를 낸다. 해설이 여러 단계를 적고 있어 새 규칙(대입·반복)에 걸리지 않는다.
 - R1의 부작용: 공통 13번에서 사람 라벨의 ②("구한 함수의 차를 적분해 넓이를 계산·비교")를 계산 단계로 보고 빼, "다항식 항등성으로 확장"을 ②로 냈다(judge c1 실패, c2 통과). 규칙이 "적분으로 넓이를 구하는 핵심 계산"까지 계산 단계로 묶을 수 있다.
 - 다음 회차 후보: R2 — 공통 10번(한 흐름의 여러 계산 단계를 둘로 나눔)과 13번의 부작용을 함께 다루는 규칙(같은 식을 이어서 계산하는 단계는 하나로 보되, 새 수학적 대상을 도입하는 단계는 요소로 본다). 측정은 같은 러너로 하며, 비교 기준은 7.2절의 현재 52건 기준점 `2026-12-05T2058`이다.
-- 배포 서버가 `parse_query v3`로 풀이 추출 호출을 완료한 기록이 [11월 30일](https://github.com/juhyun302/capstone-2026-team6/blob/115765af995c1aca503d420bf88772b9280f5ac7/logs/worker/2026-11-30.jsonl#L1)과 [12월 7일 14:25 KST](https://github.com/juhyun302/capstone-2026-team6/blob/e9a8154d65f3f31c7023be8c08c034e3eca9332f/logs/worker/2026-12-07.jsonl#L1)에 남아 있다. 2026-12-07 22:08 KST에 확인한 [공개 웹 배포본](https://aleph.aleph-web.workers.dev/)의 [추출 코드](https://aleph.aleph-web.workers.dev/assets/index.js)도 [v3 프롬프트](https://github.com/juhyun302/capstone-2026-team6/blob/07cc9b4/src/aleph/prompts/parse_query.md)를 참조했다. 정확한 재배포 일시는 확인하지 못했다.
+- 배포 서버가 `parse_query v3`로 풀이 추출 호출을 완료한 기록이 [11월 30일](https://github.com/juhyun302/capstone-2026-team6/blob/115765af995c1aca503d420bf88772b9280f5ac7/logs/worker/2026-11-30.jsonl#L1)과 [12월 7일 14:25 KST](https://github.com/juhyun302/capstone-2026-team6/blob/e9a8154d65f3f31c7023be8c08c034e3eca9332f/logs/worker/2026-12-07.jsonl#L1)에 남아 있다. 2026-12-07 22:08 KST에 확인한 [공개 웹 배포본](https://aleph.aleph-web.workers.dev/)의 [추출 코드](https://aleph.aleph-web.workers.dev/assets/index.js)도 [v3 프롬프트](https://github.com/juhyun302/capstone-2026-team6/blob/07cc9b4/src/aleph/prompts/parse_query.md)를 참조했다.
 
 ### 7.4. 참고 기출 복제 차단(T4) 검증
 
