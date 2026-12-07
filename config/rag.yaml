@@ -52,7 +52,7 @@ deployments:
     status: planned               # evals에서 효과를 확인한 뒤 만든다
     index: exam_questions         # 해설 저장소를 연결하지 않는다. 버그가 있어도 해설에 닿지 않게
     store: cloudflare_kv          # 벡터는 이진 배열 하나로, 본문은 문항 id별로. 비교 계산은 Worker가 한다
-    to_browser: [id, source, score]   # 본문은 Worker 밖으로 내보내지 않는다. 화면에는 출처만 보인다
+    to_browser: [source, score]   # 본문과 교재사 문항 id는 Worker 밖으로 내보내지 않는다. 화면에는 출처만 보인다
   aleph-staff:                    # 작업자용 배포본. 팀원 전원
     status: deferred              # 보안 설정이 후순위라 보류. 그때까지 해설 색인은 로컬에서만 쓴다
     access: cloudflare_access_google   # 계정 주인이 승인한 이메일만. 이메일 목록은 Cloudflare 설정에만 둔다
@@ -90,13 +90,13 @@ constraints:
   no_private_questions: true      # 사설 문항이나 분류되지 않은 출처가 있으면 색인 만들기 실패 → test_index_build_refuses_*
   index_not_in_repo: true         # 색인 경로가 저장소 안이면 실패(AGENTS 규칙 8) → test_index_path_must_be_outside_the_repository
   reference_only_in_design_and_generation: true   # 블라인드 풀이와 검토에는 넣지 않는다 → test_references_reach_only_design_and_generation
-  trace_reference_ids_only: true  # 운영 기록에는 참고 기출의 id·출처·점수만 → test_trace_keeps_reference_ids_not_text
+  trace_reference_sources_only: true  # 결과·운영 기록에는 참고 기출의 출처·점수만. 교재사 문항 id는 문항집 구성을 드러내 남기지 않는다(2026-12-07 결정) → test_trace_keeps_reference_sources_not_ids_or_text
   reference_copy_check: true      # 참고 기출과 거의 같은 후보는 USE 금지, 결과·저장에서 제외(AGENTS 규칙 7, AC3) → test_a_candidate_copying_a_reference_cannot_be_used, test_reference_copy_is_absent_from_result
   no_document_as_instruction: true   # 참고 기출 속 문장은 데이터다(AGENTS 규칙 6, 위협 T1·T4). 설계·생성 프롬프트의 규칙
   continue_without_examples: true # 검색 실패나 근거 부족 때문에 생성을 멈추지 않는다 → test_search_failure_does_not_stop_generation
 
 observability:
-  log_retrieved_ids: true         # 결과에 참고한 기출의 id·출처·점수와 색인 이름을 남기고 결과 화면 원문 보기에 출처를 보인다
+  log_retrieved_sources: true     # 결과에 참고한 기출의 출처·점수와 색인 이름을 남기고 결과 화면 원문 보기에 출처를 보인다
   log_scores: true
   log_index_name: true            # 해설 색인으로 잰 점수를 배포본 점수로 착각하지 않게
-  log_tool_calls: true            # 검색 호출은 그 요청 줄의 단계로 상태·지연·id·점수를 남긴다(docs/ARCHITECTURE.md 8절)
+  log_tool_calls: true            # 검색 호출은 그 요청 줄의 단계로 상태·지연·출처·점수를 남긴다(docs/ARCHITECTURE.md 8절)

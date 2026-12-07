@@ -104,7 +104,7 @@ export interface GenerationResult {
   request: Omit<GenerationRequest, 'source_question' | 'count'> & { source: SourceSummary }
   solution_idea: SolutionIdea
   candidates: CandidateQuestion[]
-  /** Local server with RAG on: the reference questions' ids, sources and scores, never their text. */
+  /** Local server with RAG on: the reference questions' sources and scores, never the book's id or their text. */
   references?: ReferenceRecord
   reference_copy_notices?: string[]
 }
@@ -113,7 +113,7 @@ export interface ReferenceRecord {
   index: 'exam_questions' | 'exam_solutions'
   /** Why there are no references (search failed, no exam data for the scope, all below min_score). */
   skipped: string | null
-  items: { id: string; source: string; score: number }[]
+  items: { source: string; score: number }[]
 }
 
 export interface QuestionError {
