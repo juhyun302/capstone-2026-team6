@@ -316,15 +316,17 @@ def test_more_candidates_search_again():
                                      count=3, workers=1, search=search_tool)
     assert len(search_tool.calls) == 1
     assert all("reference_questions" in sent for sent in model.sent("design_candidates"))
-    assert result["references"]["items"][0]["id"] == "q9"
+    assert result["references"]["items"] == [{"source": "2024학년도 수능 30번", "score": 0.71}]
 
 
-def test_trace_keeps_reference_ids_not_text():
+def test_trace_keeps_reference_sources_not_ids_or_text():
+    # The book's question id ("q9" here) would show how the publisher's book is laid out.
     _, result = run_pipeline("three_plans_make_three_reviewed_candidates", search=stub_search())
     assert result["references"] == {"index": "exam_solutions", "skipped": None, "items": [
-        {"id": "q9", "source": "2024학년도 수능 30번", "score": 0.71}]}
+        {"source": "2024학년도 수능 30번", "score": 0.71}]}
     line = json.dumps(request_output(result, "res_1"), ensure_ascii=False)
-    assert "q9" in line and "참고기출" not in line
+    assert "2024학년도 수능 30번" in line
+    assert '"q9"' not in line and "참고기출" not in line
 
 
 def test_a_candidate_copying_a_reference_cannot_be_used():
@@ -443,9 +445,9 @@ def test_each_search_is_a_step_of_its_request_line_without_exam_text(tmp_path):
         assert (step["status"], step["error"]) == ("completed", None)
         assert step["latency_ms"] >= 0
         assert step["result"] == {"index": "exam_solutions", "skipped": None, "items": [
-            {"id": "q9", "source": "2024학년도 수능 30번", "score": 0.71}]}
+            {"source": "2024학년도 수능 30번", "score": 0.71}]}
     text = path.read_text(encoding="utf-8")
-    assert "참고기출" not in text
+    assert "참고기출" not in text and '"q9"' not in text
 
 
 def test_without_search_no_tool_step_is_recorded(tmp_path):

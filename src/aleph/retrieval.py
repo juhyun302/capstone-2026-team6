@@ -2,7 +2,9 @@
 
 The team's reviewed exam questions come from a publisher's question book: the team may read them
 and send them to the model, but not publish them. So the source file and both indexes stay
-outside the repository, and results keep only an id, the exam it came from and a score.
+outside the repository, and results keep only the exam a question came from and a score. The
+book's own question id stays out too: results reach the screen and traces are committed to a
+public repository, and the ids would show how the book is laid out.
 Every parameter is read from config/rag.yaml (docs/ARCHITECTURE.md § 4).
 """
 
@@ -228,7 +230,6 @@ def for_model(references: list) -> list:
 
 
 def for_record(found: dict) -> dict:
-    """What results and traces keep of a search: ids, sources and scores, never the text."""
+    """What results and traces keep of a search: sources and scores, never the book's id or the text."""
     return {"index": found["index"], "skipped": found["skipped"],
-            "items": [{"id": r["id"], "source": r["source"], "score": r["score"]}
-                      for r in found["references"]]}
+            "items": [{"source": r["source"], "score": r["score"]} for r in found["references"]]}

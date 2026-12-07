@@ -113,8 +113,8 @@ export function SourceDialog({ ref, result }: { ref: RefObject<HTMLDialogElement
             <h3>참고한 기출 ({result.references.index === 'exam_solutions' ? '해설 색인' : '문제 색인'})</h3>
             {result.references.items.length ? (
               <ol>
-                {result.references.items.map((r) => (
-                  <li key={r.id}>
+                {result.references.items.map((r, i) => (
+                  <li key={i}>
                     {r.source} · {r.score.toFixed(2)}
                   </li>
                 ))}
