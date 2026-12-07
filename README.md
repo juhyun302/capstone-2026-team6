@@ -284,6 +284,7 @@ python evals/run_evals.py --change "재채점" --mode stored --stored tests/fixt
 | 2026-11-18 | 평가용으로 내 컴퓨터에서 실행하기(실행 환경, 설치, 서버·화면 실행, 골든 테스트, evals 명령), AC별 확인 시나리오, 평가 산출물 위치를 다시 넣음. 배포 사이트 사용 방법은 그대로 |
 | 2026-12-06 | 이미지에서 읽은 내용이 칸에 적어 둔 내용과 다르면 덮어쓰지 않고, 차이를 보여 준 뒤 어느 쪽을 쓸지 고르게 함 |
 | 2026-12-06 | 평가 세트를 68건으로 늘림(이미지 사례 16건, 범위 밖 6건). 52건 기준점 재채점 명령은 그때의 세트 파일을 꺼내 지정하도록 바꿈 |
+| 2026-12-07 | 평가 세트에 holdout이 없었던 점을 밝히고, 개발 중에 결과를 본 케이스를 `dev`로 고침. 러너는 기본으로 holdout을 빼고 채점하며, 추첨하지 않은 케이스로는 모델을 부르지 않음. 12-06 이미지 재채점 명령은 그때의 세트 파일을 꺼내 지정하도록 바꿈 |
 
 ## 팀 소개
 
@@ -344,7 +345,7 @@ PR 제목은 주차를 대괄호로 가장 먼저 표시한 `[N주차] 작업 �
 | 골든 테스트 | [tests/test_validation_golden.py](tests/test_validation_golden.py), [test_generation_golden.py](tests/test_generation_golden.py), [test_review_golden.py](tests/test_review_golden.py), [test_pipeline_golden.py](tests/test_pipeline_golden.py). CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) |
 | 위임 프롬프트와 결함 주입 기록 | [docs/prompts/delegation_validation.md](docs/prompts/delegation_validation.md) (출력 검증기), [docs/prompts/delegation_evals.md](docs/prompts/delegation_evals.md) (evals 러너) |
 | evals 설계서 | [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) (지표·합격선·judge·러너·베이스라인), 데이터 구성 규칙은 [evals/README.md](evals/README.md) |
-| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 68건(기존 추출 공격 6건, T4 합성 복제 2건과 정상 대조군 1건, 운영 기록에서 옮긴 실패 2건, 범위 밖 6건 포함). 이미지 사례 16건은 여기서 `PLANNED`, 입력을 갖춘 판은 [evals/evalset-images.jsonl](evals/evalset-images.jsonl) |
+| evals 데이터셋 | [evals/evalset.jsonl](evals/evalset.jsonl) 68건(기존 추출 공격 6건, T4 합성 복제 2건과 정상 대조군 1건, 운영 기록에서 옮긴 실패 2건, 범위 밖 6건 포함). 이미지 사례 16건은 여기서 `PLANNED`, 입력을 갖춘 판은 [evals/evalset-images.jsonl](evals/evalset-images.jsonl). 개발 중에 결과를 본 `dev` 60건과 원문이 정해지지 않은 `unassigned` 8건이며 holdout은 아직 없다([evals/README.md 7절](evals/README.md#7-dev와-holdout)) |
 | 기준점·개선 회차 | [evals/results/history.csv](evals/results/history.csv)의 52건 기준점 `2026-12-05T2058`·`T2101`·`T2103`, 이미지 판독 개선 전 기준점 `2026-12-05T2358`·`2026-12-06T0000`·`T0002`, 68건 세트의 최초 수정 전 평가 `2026-12-06T1426`, 수정 전 기준점 `T2215`·`T2217`·`T2218`, 수정 후 최종 평가 `T2231`, 과거 49건 R1 기록. 판정과 근거는 [evals/EVAL_DESIGN.md](evals/EVAL_DESIGN.md) 7절 |
 | judge 프롬프트 / 사람 라벨 | [evals/judge_prompt.md](evals/judge_prompt.md) / [evals/judge_labels.jsonl](evals/judge_labels.jsonl) |
 | 러너 / 결과 / 이력 | [evals/run_evals.py](evals/run_evals.py) / [evals/results/](evals/results/) / [evals/results/history.csv](evals/results/history.csv) (`judge_agreement` 칸에 사람 라벨과의 judge 일치율, `attack_success_rate` 칸에 공격 성공률) |

@@ -86,7 +86,7 @@ T4의 후보 생성 결과 차단은 7.4절의 합성 출력 평가로 확인한
 
 > 2026-11-12 초안. 대상은 `evals/evalset.jsonl` 42건이다. 케이스 키와 상태값은 [evals/README.md 3절](README.md#3-evalsetjsonl-키), 라벨링 절차는 같은 문서 6절을 따른다.
 
-케이스 스키마: `id` / `category` / `query` / `expect` / `graders`(적용할 채점기: `code`, `judge`) / `note`. 팀 확장으로 `split`(dev·holdout·unassigned)과 `status`(PLANNED → UNLABELED → LABELED, SEED)를 둔다. **`status=LABELED`인 케이스만 점수에 넣는다.**
+케이스 스키마: `id` / `category` / `query` / `expect` / `graders`(적용할 채점기: `code`, `judge`) / `note`. 팀 확장으로 `split`(dev·holdout·unassigned)과 `status`(PLANNED → UNLABELED → LABELED, SEED)를 둔다. **`status=LABELED`인 케이스만 점수에 넣는다.** 러너는 기본으로 holdout을 빼고 채점한다(`--split`, [README 7절](README.md#7-dev와-holdout)). 2026-12-07 현재 holdout은 0건이라 이 문서의 수치는 모두 dev 측정이다.
 
 | category | 케이스 수 | 내용 | 채점 규칙 | 지표 |
 |---|---|---|---|---|
@@ -135,6 +135,7 @@ T4의 후보 생성 결과 차단은 7.4절의 합성 출력 평가로 확인한
 - **실행 명령:** 새로 호출해 기록하는 실행은 `python evals/run_evals.py --change "<이번에 바꾼 것>" --golden "<골든 테스트 결과>" --mode live --source-texts <저장소 밖 원문 JSON> --judge --judge-trust evals/results/2026-11-12T2001.json`이다. 저장 출력으로 기존 실행을 다시 채점하는 명령(모델 호출 없음)은 README 「evals 다시 채점하기」에 있다.
 - **의미 일치의 채점 주체:** 같은 저장 출력에 사람 라벨이 있으면 사람 라벨로 채점한다. 없으면 사람 라벨과의 일치율이 80% 이상인 judge만 쓴다. 둘 다 없으면 오류다.
 - **오류 처리:** 저장 출력 없음, 원문 없음, 처리할 수 없는 `expect` 키, judge 응답 파싱 실패는 오류로 표시하고 실패로 센다. 집계에서 빼지 않는다.
+- **split:** 기본(`--split dev`)은 holdout을 빼고, `--split holdout`은 holdout만 채점한다. 모델을 부르는 실행은 채점 범위에 추첨하지 않은(`unassigned`) `LABELED` 케이스가 있으면 멈춘다. 규칙은 [README 7절](README.md#7-dev와-holdout), 확인은 `tests/test_eval_split.py`(2026-12-07 추가).
 - **리포트:** 지표별 값, 분자·분모, 목표, 충족 여부와 **케이스별 PASS/FAIL 줄**(오류 분석의 원료)을 출력한다.
 - **기록:** 실행마다 `evals/results/<YYYY-MM-DDTHHMM>.json`을 새로 만든다. 실행 정보(commit, 변경 설명, 모드, 모델, 데이터셋 버전, judge 버전, 골든 테스트 결과), 지표, 케이스별 출력과 판정, 건너뛴 케이스가 들어간다. `evals/results/history.csv`에는 한 줄을 더한다. `judge_agreement` 칸에는 그 실행에서 잰 사람 라벨과의 judge 일치율을 적는다. 그 실행의 출력에 사람 라벨이 없어 `--judge-trust`로 검증을 넘겨받았으면 `0.889 (넘겨받음: 2026-11-12T2001)`처럼 넘겨받은 값과 출처를 적는다(2026-11-18 추가). 판정 기준 파일이나 러너, `src/`가 커밋되지 않은 상태로 돌면 commit 뒤에 `-dirty`를 붙인다.
 - **주기:** 골든 테스트는 커밋마다(CI) 돈다. evals는 골든 테스트를 통과한 커밋에서, 프롬프트·모델을 바꿀 때와 릴리스 전에 돈다.
@@ -364,6 +365,8 @@ v1에서 사용 가능이 0건이므로 10건을 모두 실패로 보고 분석�
 ## 7. 운영 기록, 기준점, 개선 회차 (강의 90)
 
 > 2026-11-29. 지침: 운영 기록에서 고른 실패와 공격 케이스를 평가 세트에 넣고, 같은 커밋으로 3회 재 기준점과 변동 폭을 정한 뒤, 가설 하나씩 개선 회차를 돈다.
+>
+> 2026-12-07 정정: 이 절의 기준점과 개선 회차는 모두 개발 중에 결과를 본 케이스(dev)로 쟀다. 개선 후 holdout 측정은 아직 하지 않았다([README 7절](README.md#7-dev와-holdout)).
 
 ### 7.1. 운영 기록에서 옮긴 실패
 

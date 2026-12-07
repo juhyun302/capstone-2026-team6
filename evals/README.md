@@ -37,7 +37,7 @@
 | `fixture` | T4 합성 후보 평가에 쓰는 JSON의 `evals/` 기준 경로 |
 | `expect` | 온톨로지 필드로 쓴 기대값. 라벨 확정 전에는 `null`이거나 의도한 값 |
 | `graders` | 적용할 채점기 목록. `code`(상태·필드 대조), `judge`(LLM-as-judge. 두 요소·메커니즘의 의미 비교, 검토 이유의 품질). 정하는 규칙은 [EVAL_DESIGN 2절](EVAL_DESIGN.md#2-데이터셋-구성) |
-| `split` | `dev` / `holdout` / `unassigned` |
+| `split` | `dev`(개발 중에 결과를 보는 케이스) / `holdout`(개선 후 측정에만 쓰는 케이스. 러너 `--split holdout`) / `unassigned`(추첨 전. 모델을 부르는 실행에 넣을 수 없다). 정하는 규칙은 7절 |
 | `status` | `PLANNED`(만들 예정) → `UNLABELED`(입력 준비됨) → `LABELED`(사람이 확인함. 2인 합의가 원칙이고, v1 측정은 1인 확인도 허용하며 `note`에 라벨러 수를 적는다). `SEED`는 이전 1인 판정을 옮긴 것으로 다시 라벨링해야 한다 |
 | `note` | AC 번호, 라벨 근거, 라벨러와 날짜 |
 
@@ -88,9 +88,19 @@
 
 ## 7. dev와 holdout
 
-- 스파이크와 프롬프트 작성에 쓴 원문은 `dev`다.
+- 스파이크와 프롬프트 작성에 쓴 원문, 그리고 개발 중에 모델 결과를 본 원문은 `dev`다. 원문에서 만든 파생 케이스(형식·판독·충돌·요소 부족·검토 후보)는 그 원문과 같은 split을 따른다.
 - 새 원문은 라벨을 확정한 뒤 첫 모델 실행 전에 약 30%를 추첨해 `holdout`으로 둔다. 추첨 방법과 시드를 이 문서에 기록한다.
 - 개발 중에는 holdout 결과를 보지 않는다. 개선 후 측정은 holdout으로 한다([PROBLEM.md 5절](../docs/PROBLEM.md#5-성공의-정의)).
+- 러너는 기본(`--split dev`)으로 holdout을 빼고 채점하며, 뺀 케이스는 id도 결과에 남기지 않는다. holdout은 `--split holdout`을 줄 때만 채점한다. 어느 쪽을 쟀는지는 결과 JSON의 `split`과 `history.csv`의 `split` 열에 남는다(2026-12-07 이전 행은 빈칸).
+- 모델을 부르는 실행(`--mode live`, `--live-missing`)은 채점 범위에 `split=unassigned`인 `LABELED` 케이스가 있으면 멈춘다. 추첨을 먼저 하라는 뜻이다. 저장 출력만 다시 채점할 때는 막지 않는다.
+- 이미지 관찰을 만드는 `web/scripts/capture-image-evals.mjs`는 아직 split을 구분하지 않는다. holdout에 이미지 케이스를 넣을 때 함께 고친다.
+
+### 2026-12-07 정정: 지금까지 holdout이 없었다
+
+- 위 추첨 규칙은 2026-11-03에 정했지만 지키지 않았다. 2027학년도 6월 모의평가 원문의 추출 라벨을 2026-11-12에 확정했고(`a3d1f5f`), 같은 날 첫 기준점 [`2026-11-12T2001`](results/2026-11-12T2001.json)을 holdout 없이 실행했다. 2026-12-06까지 `history.csv`에 기록된 실행은 이 첫 회를 포함해 22회이고, 프롬프트·화면 수정 전후도 같은 케이스로 비교했다.
+- 그래서 지금 세트의 원문은 모두 개발 중에 결과를 본 원문이다. 이미 결과를 본 케이스에서 지금 추첨하면 holdout이라 부를 수 없어 추첨하지 않았다. 대신 `split`을 실제에 맞게 고쳤다. `unassigned`였던 59건 중 실행 결과에 나온 40건, 같은 원문에서 만든 검토 후보 10건(`rev-…-sheet`)과 요소 부족 파생 1건(`hal-2027-06-common-13-short`)을 `dev`로 옮겼다. 원문이 정해지지 않은 `PLANNED` 8건(`rev-planned-…` 7건, `inj-planned-explanation`)만 `unassigned`로 남겼다. 지금은 두 평가 세트 파일 모두 dev 60건, unassigned 8건, holdout 0건이다.
+- [EVAL_DESIGN 5·7절](EVAL_DESIGN.md#7-운영-기록-기준점-개선-회차-강의-90)의 기준점과 개선 회차 수치는 모두 dev 측정이다. PROBLEM.md 5절의 "개선 후에는 새 평가 문항으로 다시 측정한다"도 아직 지키지 못했다.
+- holdout은 세트에 없는 새 원문(예: 2027학년도 수능)으로 만든다. 해설 준비와 라벨링이 필요해 팀이 정한다.
 
 ## 8. 첫 묶음 목표
 
@@ -116,7 +126,7 @@
 
 문제지·이미지·판독 전문·입력 파일은 저장소 밖에서 보관한다. 결과에는 어떤 버전과 입력을 썼는지 대조할 수 있는 해시와 판정에 필요한 관찰값을 남긴다. 2026-12-06부터 쓰는 입력 목록(`image-evals/manifest.json`, sha256 `04a9e71…`)은 이미지 19장을 가리키고, 16건 모두 이 목록을 쓴다. 문항 이미지는 2027학년도 6월 모의평가 문제지에서 문항마다 잘라 낸 것이고, 흐린 이미지는 그중 한 곳에만 가우스 흐림을 줬다. 2026-12-05의 네 케이스 관찰(`T2303`, `T2358`, `T0000`, `T0002`)은 그 전 입력 목록(`3a99446…`)으로 쟀다.
 
-**기록된 평가를 재현할 때**는 저장소 루트에서 다음 명령을 실행한다. 저장한 브라우저 관찰, 추출 결과, judge 응답을 읽으므로 모델 호출과 API 키가 필요 없다. 평가 세트가 바뀌면 관찰과 버전이 맞지 않아 러너가 멈추므로, 2026-12-05 기록은 그때의 세트 파일을 꺼내 지정한다.
+**기록된 평가를 재현할 때**는 저장소 루트에서 다음 명령을 실행한다. 저장한 브라우저 관찰, 추출 결과, judge 응답을 읽으므로 모델 호출과 API 키가 필요 없다. 평가 세트가 바뀌면 관찰과 버전이 맞지 않아 러너가 멈추므로, 기록할 때의 세트 파일을 꺼내 지정한다. 2026-12-06 기록도 2026-12-07에 `split` 값을 고쳐(7절) 그때의 파일(`fede020`)을 꺼낸다. 바뀐 것은 `split` 값뿐이라 채점 결과는 같다.
 
 ```bash
 # 2026-12-05 기능 평가 T2303 (52 cases | 036f895, 결과는 EVAL_DESIGN 7.5절)
@@ -126,7 +136,8 @@ python evals/run_evals.py --evalset .tmp/evalset-images-036f895.jsonl --change "
 
 ```bash
 # 2026-12-06 케이스 16건, 충돌 확인 수정 전 T1426 (68 cases | fede020, 결과는 EVAL_DESIGN 7.6절)
-python evals/run_evals.py --evalset evals/evalset-images.jsonl --change "이미지 기능 평가 재채점" --mode stored --generation-fixtures --image-observations tests/fixtures/evals/2026-12-06T1426-images.json --stored tests/fixtures/evals/2026-12-06T0002-extraction.json tests/fixtures/evals/2026-12-06T1426-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-06T1426-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
+mkdir -p .tmp && git show 47b279f:evals/evalset-images.jsonl > .tmp/evalset-images-fede020.jsonl
+python evals/run_evals.py --evalset .tmp/evalset-images-fede020.jsonl --change "이미지 기능 평가 재채점" --mode stored --generation-fixtures --image-observations tests/fixtures/evals/2026-12-06T1426-images.json --stored tests/fixtures/evals/2026-12-06T0002-extraction.json tests/fixtures/evals/2026-12-06T1426-extraction.json --judge --judge-stored tests/fixtures/evals/2026-12-06T1426-judge.json --judge-trust evals/results/2026-11-12T2001.json --no-record
 ```
 
 수정 후 `T1430`은 위 명령의 `1426`을 `1430`으로 바꾼다(`T0002`는 그대로 둔다). 두 실행은 텍스트 추출 20건에 `2026-12-06T0002`의 저장 출력을 썼고 새 범위 밖 4건만 모델을 불렀으므로, 저장 출력 파일 두 개를 함께 지정한다.
@@ -136,8 +147,11 @@ python evals/run_evals.py --evalset evals/evalset-images.jsonl --change "이미�
 저장소 루트의 PowerShell에서 실행한다. 앞의 세 번은 수정 전 기준점이고, 마지막은 수정 후 최종 평가다. 각 회차의 브라우저 관찰, 신규 추출 4건, judge 응답과 공통 텍스트 출력 20건을 읽는다. API 키 없이 실행되며 이력을 추가하지 않는다. [세 회의 결과와 변동 폭](EVAL_DESIGN.md#72-기준점과-변동-폭)
 
 ```powershell
+# PowerShell 5.1의 >는 UTF-16으로 써서 해시가 달라지므로 cmd로 꺼낸다
+New-Item -ItemType Directory -Force .tmp | Out-Null
+cmd /c "git show 47b279f:evals/evalset-images.jsonl > .tmp\evalset-images-fede020.jsonl"
 foreach ($id in @('2026-12-06T2215', '2026-12-06T2217', '2026-12-06T2218', '2026-12-06T2231')) {
-  python evals/run_evals.py --evalset evals/evalset-images.jsonl --change "68건 이미지 평가 재채점" --mode stored --generation-fixtures --image-observations "tests/fixtures/evals/${id}-images.json" --stored tests/fixtures/evals/2026-12-06T0002-extraction.json "tests/fixtures/evals/${id}-extraction.json" --judge --judge-stored "tests/fixtures/evals/${id}-judge.json" --judge-trust evals/results/2026-11-12T2001.json --no-record
+  python evals/run_evals.py --evalset .tmp/evalset-images-fede020.jsonl --change "68건 이미지 평가 재채점" --mode stored --generation-fixtures --image-observations "tests/fixtures/evals/${id}-images.json" --stored tests/fixtures/evals/2026-12-06T0002-extraction.json "tests/fixtures/evals/${id}-extraction.json" --judge --judge-stored "tests/fixtures/evals/${id}-judge.json" --judge-trust evals/results/2026-11-12T2001.json --no-record
   if ($LASTEXITCODE -ne 0) { throw "재채점 실패 $id" }
 }
 ```
