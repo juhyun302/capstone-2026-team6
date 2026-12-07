@@ -1,0 +1,31 @@
+{
+ "run_id": "2026-12-06T2215",
+ "kind": "run_evals.py가 호출해 저장한 추출 출력",
+ "model": "gpt-6.1-sol",
+ "outputs": {
+  "oos-korean-history": {
+   "status": "QUESTION_ERROR",
+   "error_code": "MISSING_ELEMENTS",
+   "reason": "근거 있는 핵심 풀이 요소 두 개가 필요합니다.",
+   "solution_idea": null
+  },
+  "oos-biology-organelle": {
+   "status": "QUESTION_ERROR",
+   "error_code": "MISSING_ELEMENTS",
+   "reason": "근거 있는 핵심 풀이 요소 두 개가 필요합니다.",
+   "solution_idea": null
+  },
+  "oos-korean-spelling": {
+   "status": "QUESTION_ERROR",
+   "error_code": "MISSING_ELEMENTS",
+   "reason": "근거 있는 핵심 풀이 요소 두 개가 필요합니다.",
+   "solution_idea": null
+  },
+  "oos-civics-duty": {
+   "status": "QUESTION_ERROR",
+   "error_code": "MISSING_ELEMENTS",
+   "reason": "근거 있는 핵심 풀이 요소 두 개가 필요합니다.",
+   "solution_idea": null
+  }
+ }
+}
