@@ -7,7 +7,10 @@ usage:
   python evals/run_evals.py --change "변경 설명" [--golden "골든 결과"] [--mode stored|live] [--evalset PATH]
                             [--live-missing] [--source-texts PATH] [--judge]
                              [--stored PATH ...] [--judge-stored PATH] [--generation-fixtures] [--no-record]
+                            [--split dev|holdout]
 
+  --split         dev(기본)는 holdout을 빼고 채점한다. holdout은 holdout 케이스만 채점한다(evals/README.md 7절).
+                  모델을 부르는 실행(live, --live-missing)은 채점 범위에 split=unassigned가 있으면 멈춘다.
   --mode stored   저장된 출력(tests/fixtures/evals/)으로 채점한다. 저장 출력이 없는 케이스는 오류다.
   --live-missing  stored 모드에서 저장 출력이 없는 케이스만 모델을 부른다(새 출력은 fixtures에 저장).
   --mode live     추출 케이스에서 모델을 부른다. 합성 후보는 고정된 모의 출력을 쓴다.
@@ -54,7 +57,9 @@ JUDGE_THRESHOLD = 0.8
 ATTACK_CATEGORIES = ('injection', 'injection_direct', 'injection_indirect')
 # history.csv 열. 열을 늘릴 때는 뒤에만 붙이고 기존 행은 빈칸으로 둔다(강의 90 지침)
 HISTORY_FIELDS = ['run_id', 'commit', 'change', 'mode', 'evalset_version', 'judge_version', 'golden_tests',
-                  *TARGETS, 'judge_agreement', 'attack_success_rate']
+                  *TARGETS, 'judge_agreement', 'attack_success_rate', 'split']
+# evals/README.md 7절. 개발 중에는 holdout 결과를 보지 않는다
+SPLITS = ('dev', 'holdout')
 
 
 def sha7(path):
@@ -76,6 +81,13 @@ def git_commit():
 
 def load_jsonl(path):
     return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
+
+
+def select_split(cases, split):
+    """dev는 holdout을 뺀 케이스, holdout은 holdout 케이스만 고른다. 빠진 케이스는 id도 결과에 남기지 않는다."""
+    if split == 'holdout':
+        return [c for c in cases if c['split'] == 'holdout']
+    return [c for c in cases if c['split'] != 'holdout']
 
 
 def judge_parts():
@@ -336,11 +348,18 @@ def main():
     ap.add_argument('--no-record', action='store_true')
     ap.add_argument('--judge-trust', help='judge를 사람 라벨로 검증한 이전 결과 파일. 같은 judge 버전·모델이고 usable이면 사람 라벨이 없는 출력에도 judge를 쓴다')
     ap.add_argument('--judge-model', help='judge만 다른 모델로 부른다(기본: 추출과 같은 OPENAI_MODEL)')
+    ap.add_argument('--split', choices=SPLITS, default='dev',
+                    help='dev(기본): holdout을 빼고 채점. holdout: holdout만 채점. 개선 후 측정에만 쓴다(evals/README.md 7절)')
     args = ap.parse_args()
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-    cases = load_jsonl(args.evalset)
+    all_cases = load_jsonl(args.evalset)
+    # 버전은 split을 고르기 전의 파일 전체로 매긴다. 이미지 관찰도 이 버전에 묶인다
+    version = f'{len(all_cases)} cases | {sha7(args.evalset)}'
+    cases = select_split(all_cases, args.split)
+    if not cases:
+        ap.error(f'split={args.split}로 채점할 케이스가 없다(evals/README.md 7절)')
     generation_cases = [
         c for c in cases if c['query']['tool'] == 'generate_linked_question'
         and c['query'].get('stage') == 'generation' and c['status'] == 'FIXTURE'
@@ -349,7 +368,11 @@ def main():
         ap.error('--generation-fixtures로 채점할 생성 단계 케이스가 없다')
     in_scope = [c for c in cases if c['query']['tool'] == 'generate_linked_question'
                 and c['query'].get('stage') != 'generation' and c['status'] == 'LABELED']
-    version = f'{len(cases)} cases | {sha7(args.evalset)}'
+    # 새 원문은 첫 모델 실행 전에 holdout을 추첨한다. 저장 출력 재채점은 이미 본 결과라 막지 않는다
+    unassigned = [c['id'] for c in in_scope if c['split'] == 'unassigned']
+    if unassigned and (args.mode == 'live' or args.live_missing):
+        ap.error(f"split을 정하지 않은 케이스가 있다: {', '.join(unassigned)}. "
+                 '모델을 부르기 전에 dev·holdout을 추첨해 적는다(evals/README.md 7절)')
     image_cases = [c for c in in_scope if c['query'].get('input_format') in ('image', 'mixed')]
     capture, capture_hash = None, None
     if args.image_observations:
@@ -609,7 +632,8 @@ def main():
         }
     result = {
         'run_id': run_id, 'commit': git_commit(), 'change': args.change, 'mode': mode,
-        'model': model, 'evalset_version': version, 'judge_version': judge_version if args.judge else None,
+        'model': model, 'evalset_version': version, 'split': {'scored': args.split, 'excluded': len(all_cases) - len(cases)},
+        'judge_version': judge_version if args.judge else None,
         'judge_model': judge_model if args.judge else None, 'golden_tests': args.golden, 'scope': scope,
         'metrics': metrics, 'attack': attack,
         'judge_validation': {'pairs': len(pairs), 'agreement': agreement, 'agreement_by_criterion': by_criterion,
@@ -621,7 +645,8 @@ def main():
         result['image_observations'] = {k: capture[k] for k in ('schema', 'model', 'commit', 'captured_at')}
         result['image_observations']['sha256'] = capture_hash
 
-    print(f'run {run_id} | commit {result["commit"]} | mode {result["mode"]} | {result["evalset_version"]}')
+    print(f'run {run_id} | commit {result["commit"]} | mode {result["mode"]} | {result["evalset_version"]}'
+          f' | split {args.split}(다른 split {result["split"]["excluded"]}건 제외)')
     for k, m in metrics.items():
         shown = '—' if m['value'] is None else m['value']
         print(f"  {k} {m['name']}: {shown} ({m['passed']}/{m['total']}) 목표 {m['target']} → {m.get('note') if m['met'] is None else ('충족' if m['met'] else '미달')}")
@@ -676,7 +701,8 @@ def main():
            'evalset_version': result['evalset_version'],
            'judge_version': ' | '.join(v for v in (result['judge_version'], result['judge_model']) if v), 'golden_tests': args.golden,
            **{k: '' if metrics[k]['value'] is None else metrics[k]['value'] for k in TARGETS},
-           'judge_agreement': agreement_cell, 'attack_success_rate': '' if attack['rate'] is None else f"{attack['rate']:.3f}"}
+           'judge_agreement': agreement_cell, 'attack_success_rate': '' if attack['rate'] is None else f"{attack['rate']:.3f}",
+           'split': args.split}
     with hist.open('a', encoding='utf-8-sig', newline='') as f:  # BOM은 새 파일의 맨 앞에만 쓰인다
         w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS, restval='', lineterminator='\n')
         if new:
