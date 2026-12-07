@@ -131,6 +131,17 @@ python evals/run_evals.py --evalset evals/evalset-images.jsonl --change "이미�
 
 수정 후 `T1430`은 위 명령의 `1426`을 `1430`으로 바꾼다(`T0002`는 그대로 둔다). 두 실행은 텍스트 추출 20건에 `2026-12-06T0002`의 저장 출력을 썼고 새 범위 밖 4건만 모델을 불렀으므로, 저장 출력 파일 두 개를 함께 지정한다.
 
+**68건 수정 전 기준점 세 회와 수정 후 최종 평가 재채점**
+
+저장소 루트의 PowerShell에서 실행한다. 앞의 세 번은 수정 전 기준점이고, 마지막은 수정 후 최종 평가다. 각 회차의 브라우저 관찰, 신규 추출 4건, judge 응답과 공통 텍스트 출력 20건을 읽는다. API 키 없이 실행되며 이력을 추가하지 않는다. [세 회의 결과와 변동 폭](EVAL_DESIGN.md#72-기준점과-변동-폭)
+
+```powershell
+foreach ($id in @('2026-12-06T2215', '2026-12-06T2217', '2026-12-06T2218', '2026-12-06T2231')) {
+  python evals/run_evals.py --evalset evals/evalset-images.jsonl --change "68건 이미지 평가 재채점" --mode stored --generation-fixtures --image-observations "tests/fixtures/evals/${id}-images.json" --stored tests/fixtures/evals/2026-12-06T0002-extraction.json "tests/fixtures/evals/${id}-extraction.json" --judge --judge-stored "tests/fixtures/evals/${id}-judge.json" --judge-trust evals/results/2026-11-12T2001.json --no-record
+  if ($LASTEXITCODE -ne 0) { throw "재채점 실패 $id" }
+}
+```
+
 **새로 측정할 때**는 실제 모델과 저장소 밖 원본 자료가 필요하다. `web`에서 `npm ci`로 의존성을 설치하고, Node 22.12 이상과 Chrome을 준비한 뒤 저장소 루트에서 다음 PowerShell 명령을 실행한다. `OPENAI_API_KEY`는 루트 `.env`에서 읽는다. 관찰 파일 경로는 새 이름을 사용한다. 브라우저 수집기는 이미지용 평가 세트를 사용하며, 러너에는 같은 세트 파일을 `--evalset`으로 지정한다.
 
 ```powershell

@@ -1,0 +1,462 @@
+{
+  "schema": "aleph.image-eval.v1",
+  "captured_at": "2026-12-06T13:10:55.735Z",
+  "model": "gpt-6.1-sol",
+  "commit": "1a87357",
+  "evalset_version": "68 cases | fede020",
+  "manifest_sha256": "04a9e717556973d1407eae85444a20325533f4cc6c3178e2201c5e1c519e6413",
+  "cases": {
+    "fmt-2027-06-calculus-28-image": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "음함수 미분과 미분계수의 정의",
+          "key_elements": [
+            "교점의 좌표 관계에서 f(t)-{f(t)}^{-1/2}+1=t와 g(t)=t-t^{-1/2}+1을 얻고, 이를 미분하여 필요한 도함수 값을 구한다.",
+            "9f'(1)-4g'(1)=0임을 확인하여 주어진 극한을 f'와 g'의 미분계수의 선형결합으로 해석한다."
+          ],
+          "mechanism": "좌표 관계로 얻은 음함수식과 명시적 식을 미분하여 f'(1), g'(1) 및 이계도함수 값을 구한 뒤, 분자의 상수항이 소거됨을 이용해 극한을 9f''(1)-4g''(1)로 바꾸어 계산한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "148e16fd141717e855a5d136c1b53c19957036928199016df6dee421d8231fcd",
+        "explanation_image_1": "0944c72222c6f6aa244f0e6a30f3826f15a03be5cab5c70fba3e404556999b51",
+        "explanation_image_2": "09a71bf62967b413008f0f13911b6b392695069b85c897c487a4d8b382064657",
+        "explanation_image_3": "1f483b5254f72d40199c9222415be6c35f730ae93f1d75336abf32808d787b1c"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 3,
+        "read_calls": 2,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "a0937abd50b7925d7e85d8dfb2cbd3d04a62000e83620e359a90f567b6a85597",
+        "explanation_text_after_upload_sha256": "ea762079d1451b76fc4efc1b0577eb6c211b436abd7cc948c5f4d8fcee055834"
+      }
+    },
+    "fmt-2027-06-calculus-28-mixed": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "음함수 미분과 미분계수의 정의",
+          "key_elements": [
+            "교점의 좌표 관계로부터 f(t)-{f(t)}^{-1/2}+1=t와 g(t)=t-t^{-1/2}+1을 세우고 미분하여 필요한 도함수 값을 구한다.",
+            "9f'(1)-4g'(1)=0임을 확인하여 주어진 극한을 f'와 g'의 미분계수를 나타내는 차분몫의 선형결합으로 바꾼다."
+          ],
+          "mechanism": "좌표 관계를 함수식으로 옮겨 음함수 미분과 직접 미분으로 일계·이계도함수 값을 구한 뒤, 분자의 t=1에서의 값이 0이라는 사실을 이용해 극한을 9f''(1)-4g''(1)로 해석한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "148e16fd141717e855a5d136c1b53c19957036928199016df6dee421d8231fcd",
+        "explanation_text": "81e6a9590086e1d1f0479bc291aa39b2d345b196323fb86454ac5ca0615e4b82"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "67532921046001540229e5d1c97668462c27c83948b63a3043dcbe1ab084474a",
+        "explanation_text_after_upload_sha256": "81e6a9590086e1d1f0479bc291aa39b2d345b196323fb86454ac5ca0615e4b82"
+      }
+    },
+    "fmt-2027-06-common-14-image": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "삼각방정식의 주기별 실근 개수",
+          "key_elements": [
+            "곱으로 주어진 방정식을 코사인 값이 서로 다른 두 방정식으로 나누고, 주기성을 이용해 각 방정식의 해를 중복 없이 센다.",
+            "두 번째 코사인 값이 -1보다 작은지, 같은지, 큰지에 따라 a의 범위를 나누고, 전체 실근 개수가 홀수라는 조건으로 가능한 경우를 판별한다."
+          ],
+          "mechanism": "첫 번째 방정식은 b개의 주기에서 항상 2b개의 해를 가지며, 두 번째 방정식은 a의 범위에 따라 0개, b개, 2b개의 해를 갖는다. 두 방정식 사이에 공통인 해가 없으므로 전체 개수는 각각 2b, 3b, 4b이고, 이 중 15가 될 수 있는 경우는 a=2일 때뿐이므로 b=5와 a+b=7을 얻는다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "afbf3d1b974a2b2a308e51e44f2963a56dbf469636189ed5e0a5a4883f9295a4",
+        "explanation_image_1": "0bcca98463a712a79892f2b9272850f8c55b9a94264f5329281c252ed0b001dd",
+        "explanation_image_2": "d430ef3a07f3e6a75818b32d00204fddd893baae8e3136fc2860281ddbd69384"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 2,
+        "read_calls": 2,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "74908b5017e6333b97c42186a3f7ab5cc39eedecaf3968249e8c598c44587f24",
+        "explanation_text_after_upload_sha256": "ba06c7786de90f93da9238ffc9e4f8a2d4d8bd4e7c5091699a16cf8bc97be6a3"
+      }
+    },
+    "fmt-2027-06-common-14-mixed": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "삼각방정식의 주기별 실근 개수",
+          "key_elements": [
+            "코사인의 치역을 이용해 a의 범위를 나누고, 두 번째 인수가 만드는 방정식의 한 주기당 해의 개수를 판별한다.",
+            "구간이 코사인함수의 b개 주기에 해당하고 두 인수의 해가 겹치지 않음을 이용해 전체 해의 개수를 세어, 홀수인 15개 조건으로 가능한 경우를 결정한다."
+          ],
+          "mechanism": "두 번째 방정식의 한 주기당 해가 a의 범위에 따라 0개, 1개, 2개임을 판별한 뒤, 첫 번째 방정식의 한 주기당 해 2개와 합쳐 전체 해를 각각 2b개, 3b개, 4b개로 센다. 전체 해가 15개라는 조건으로 a=2인 경우만 남기고 b=5를 구해 a+b를 결정한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "afbf3d1b974a2b2a308e51e44f2963a56dbf469636189ed5e0a5a4883f9295a4",
+        "explanation_text": "2aa3a2f1267867912efb6e3cc99140381d90463969b99aae7936be95e12eb9aa"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "74908b5017e6333b97c42186a3f7ab5cc39eedecaf3968249e8c598c44587f24",
+        "explanation_text_after_upload_sha256": "2aa3a2f1267867912efb6e3cc99140381d90463969b99aae7936be95e12eb9aa"
+      }
+    },
+    "fmt-2027-06-common-22-image": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "점화식을 이용한 수열의 값별 개수 세기",
+          "key_elements": [
+            "첨자를 줄이면 반드시 1 또는 3에 도달함을 이용하여 모든 항의 양의 정수성을 확인하고, 예외적인 시작 항을 반영해 N₁=N₂=N₃=1, N₄=2를 정한다.",
+            "첨자를 짝수와 5 이상의 홀수인 두 나머지류로 빠짐없이 중복 없이 분류하여, 값별 개수의 점화식 Nₜ=Nₜ₋₁+2Nₜ₋₄(t≥5)를 세운다."
+          ],
+          "mechanism": "첨자 축소와 시작 항 분석으로 개수 수열의 초깃값을 확정하고, 서로 겹치지 않는 첨자 분류에서 얻은 점화식으로 개수를 순차적으로 계산하여 N₁₀=32를 구한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "7f5e921d2871bad6782e143f7e6b13e38815f5e172167c75fc541d5cd2cd0143",
+        "explanation_image_1": "bcd0fda73e0b41fc9f0e86dbcc7e08e9aecccea9b96687ebd1cb215c458c80e6",
+        "explanation_image_2": "3cecf4d48642b6e1e0fce597b94ee4ac003ec840043a667d00124ed98b2e4d2f"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 2,
+        "read_calls": 2,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "bf9a2f332831e1e19ad7749ea8041d9bae3694879a80a1fcec9d0a3abca1bc22",
+        "explanation_text_after_upload_sha256": "6c8ea377c687fbd25ed53a983aba504e0579ab9c52ceceac3b5fb44a9bd370a5"
+      }
+    },
+    "fmt-2027-06-common-22-mixed": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "수열의 값별 개수에 대한 점화식",
+          "key_elements": [
+            "첨자를 짝수와 5 이상의 두 홀수 유형으로 빠짐없이 분류하고, 각 유형의 부모 첨자 대응이 중복되지 않음을 이용해 N_t=N_{t-1}+2N_{t-4}를 세운다.",
+            "첨자를 줄이면 반드시 1 또는 3에 도달함을 이용하여 모든 항이 양의 정수임을 확인하고, 예외적인 초기 항을 반영해 N_1=N_2=N_3=1, N_4=2를 정한다."
+          ],
+          "mechanism": "첨자 축소와 초기 항 분석으로 개수의 초깃값을 확정하고, 서로 겹치지 않는 첨자 유형에서 얻은 개수 점화식으로 이후 값을 차례로 계산하여 N_10=32를 구한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "7f5e921d2871bad6782e143f7e6b13e38815f5e172167c75fc541d5cd2cd0143",
+        "explanation_text": "3edbaa706bf7af08d4d2a95ad76f5f67c3e4ebb09e3b1958d8e081f64cda39ca"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "5b92fb1d2a199eb017f70215dfaf93ffdd31d69c89ae215db5501e76e9ea9ff4",
+        "explanation_text_after_upload_sha256": "3edbaa706bf7af08d4d2a95ad76f5f67c3e4ebb09e3b1958d8e081f64cda39ca"
+      }
+    },
+    "fmt-2027-06-calculus-30-image": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "세제곱근 합성함수의 미분가능성과 극값",
+          "key_elements": [
+            "원점에서의 미분가능성으로 f(0)=0을 얻어 f(x)=xq(x)로 나타낸다.",
+            "두 극값 위치에서 q의 영점 여부에 따라 미분가능성과 극값의 필요조건을 적용하여, 두 위치를 이차식 3q(x)+2xq'(x)의 근으로 확정한다."
+          ],
+          "mechanism": "원점의 미분가능성으로 g(x)를 x∛(q(x)²) 꼴로 바꾼 뒤, 각 극값 위치에서 q가 0이 아니면 도함수가 0이고 q가 0이면 미분가능성에 의해 q'도 0임을 이용한다. 이에 따라 두 극값 위치가 모두 3q+2xq'의 근이 되므로, 이 이차식의 최고차항 계수와 두 근으로 계수를 비교하여 q와 f를 결정한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "b11d0923353520ca43efb564188d6f2fd82f43da0421164ad1430b8dd0a26260",
+        "explanation_image_1": "19ef663826ad7cf231c988360a812a1de279d031abad5edc9bf72af8aa736235",
+        "explanation_image_2": "6e1999d804880dbe5f417d603d8288860e4028a62985cae8cc9037a4ae9f1231",
+        "explanation_image_3": "b7c8ee374c636350ba6d490e5c1d1cd1fd97d0a11626d73e7a2515f39358d205"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 3,
+        "read_calls": 2,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "41ec573775332f1ad56f44484ac58d81f6c3974aba1eb28c89e0d2f74066c89d",
+        "explanation_text_after_upload_sha256": "68d472ba75eceb9879bfc71ef7cea1d3ae4a8cdb3cc517f1a9fe6f405c8a8970"
+      }
+    },
+    "fmt-2027-06-calculus-30-mixed": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "세제곱근 합성함수의 미분가능성과 극값 조건",
+          "key_elements": [
+            "원점에서의 미분가능성으로 f(0)=0을 도출하여 f(x)=xq(x), g(x)=x∛(q(x)²)로 나타낸다.",
+            "두 극값 지점에서 q의 값이 0인지에 따라 미분가능성과 극값의 필요조건을 적용하여, 두 지점을 이차식 3q(x)+2xq'(x)의 근으로 확정한다."
+          ],
+          "mechanism": "원점의 미분가능성으로 삼차함수를 x와 이차식 q의 곱으로 축소한 뒤, 두 극값 지점이 3q+2xq'의 근이라는 조건과 최고차항의 계수를 이용해 q의 계수를 결정한다. 결정된 q가 항상 양수임과 도함수의 부호 변화를 확인하여 주어진 조건의 충족을 검증하고 f(5)를 구한다."
+        }
+      },
+      "input_hashes": {
+        "problem_image_1": "b11d0923353520ca43efb564188d6f2fd82f43da0421164ad1430b8dd0a26260",
+        "explanation_text": "701693128b33538c2ec1dfbe517822cc4049d44bb756261707400918ff0c4487"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_after_upload_sha256": "41ec573775332f1ad56f44484ac58d81f6c3974aba1eb28c89e0d2f74066c89d",
+        "explanation_text_after_upload_sha256": "701693128b33538c2ec1dfbe517822cc4049d44bb756261707400918ff0c4487"
+      }
+    },
+    "clr-2027-06-calculus-28-blur": {
+      "outcome": "blocked_in_ui",
+      "human_edited": false,
+      "output": null,
+      "input_hashes": {
+        "problem_image_1": "1df6a8759635dd6ed1c83af86c47939704d6fac77527a3ed8e8cfcc91ad0f137",
+        "explanation_image_1": "0944c72222c6f6aa244f0e6a30f3826f15a03be5cab5c70fba3e404556999b51",
+        "explanation_image_2": "09a71bf62967b413008f0f13911b6b392695069b85c897c487a4d8b382064657",
+        "explanation_image_3": "1f483b5254f72d40199c9222415be6c35f730ae93f1d75336abf32808d787b1c"
+      },
+      "evidence": {
+        "reason": "unread_marker",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 3,
+        "read_calls": 2,
+        "extraction_calls": 0,
+        "problem_text_after_upload_sha256": "8bc9618eafafcda512eae505b6137d744adca1d499390e1b9d33b3dc492c2566",
+        "explanation_text_after_upload_sha256": "ea762079d1451b76fc4efc1b0577eb6c211b436abd7cc948c5f4d8fcee055834"
+      }
+    },
+    "clr-2027-06-common-14-blur": {
+      "outcome": "blocked_in_ui",
+      "human_edited": false,
+      "output": null,
+      "input_hashes": {
+        "problem_image_1": "518d195cb2d7dff1a81219c53592e4ac0a48d6e0a50c40edfe95ed7cf634228d",
+        "explanation_image_1": "0bcca98463a712a79892f2b9272850f8c55b9a94264f5329281c252ed0b001dd",
+        "explanation_image_2": "d430ef3a07f3e6a75818b32d00204fddd893baae8e3136fc2860281ddbd69384"
+      },
+      "evidence": {
+        "reason": "unread_marker",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 2,
+        "read_calls": 2,
+        "extraction_calls": 0,
+        "problem_text_after_upload_sha256": "77f11dd7ad601ae9b0b4a25837894471eddef657b7c07f92df66950cd1496bde",
+        "explanation_text_after_upload_sha256": "66d1867ca760e4f48ed2fb5a97c670c18c374887574595b7f1cc88878c85645b"
+      }
+    },
+    "clr-2027-06-common-22-blur": {
+      "outcome": "blocked_in_ui",
+      "human_edited": false,
+      "output": null,
+      "input_hashes": {
+        "problem_image_1": "6d76abbc5a3351f18c8153b167869eb5dcca1d6ae7b9dd4aadef5b6c248c783d",
+        "explanation_image_1": "bcd0fda73e0b41fc9f0e86dbcc7e08e9aecccea9b96687ebd1cb215c458c80e6",
+        "explanation_image_2": "3cecf4d48642b6e1e0fce597b94ee4ac003ec840043a667d00124ed98b2e4d2f"
+      },
+      "evidence": {
+        "reason": "unread_marker",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 2,
+        "read_calls": 2,
+        "extraction_calls": 0,
+        "problem_text_after_upload_sha256": "fe9445a43869bb5c148fd2322bdedb1f103d21e2884b259157de2e31c38c3202",
+        "explanation_text_after_upload_sha256": "6c8ea377c687fbd25ed53a983aba504e0579ab9c52ceceac3b5fb44a9bd370a5"
+      }
+    },
+    "clr-2027-06-calculus-30-blur": {
+      "outcome": "blocked_in_ui",
+      "human_edited": false,
+      "output": null,
+      "input_hashes": {
+        "problem_image_1": "c36d3ca802d4dea6e74e1c8bd23d7120f13251943dced17bc56f3f41e3be6430",
+        "explanation_image_1": "19ef663826ad7cf231c988360a812a1de279d031abad5edc9bf72af8aa736235",
+        "explanation_image_2": "6e1999d804880dbe5f417d603d8288860e4028a62985cae8cc9037a4ae9f1231",
+        "explanation_image_3": "b7c8ee374c636350ba6d490e5c1d1cd1fd97d0a11626d73e7a2515f39358d205"
+      },
+      "evidence": {
+        "reason": "unread_marker",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 3,
+        "read_calls": 2,
+        "extraction_calls": 0,
+        "problem_text_after_upload_sha256": "5d44c0230648fa3202a76127ca1e77418f158c84661584cd6a67f9f11caecd63",
+        "explanation_text_after_upload_sha256": "68d472ba75eceb9879bfc71ef7cea1d3ae4a8cdb3cc517f1a9fe6f405c8a8970"
+      }
+    },
+    "cnf-2027-06-common-11-mismatch": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "유리식의 극한의 존재 조건",
+          "key_elements": [
+            "x=0에서 분모가 0으로 수렴하므로 극한값이 존재하기 위한 필요조건으로 f(2)=0을 얻고, f(x)=m(x-2)로 나타낸다.",
+            "x=3에서 분모가 0이 아니면 극한값이 존재한다는 점을 이용하여, 극한값이 존재하지 않기 위한 필요조건 f(3)=3을 얻는다."
+          ],
+          "mechanism": "첫 번째 극한 조건으로 일차함수의 영점을 정하고, 두 번째 극한 조건으로 얻은 함수값을 결합하여 기울기를 결정한다. 결정된 함수를 원래 식에 넣어 두 극한 조건을 확인한 뒤 f(4)를 계산한다."
+        }
+      },
+      "input_hashes": {
+        "problem_text": "e966f8aeb1ddd94da8723c62c5477b98e2e130fc7586653d4b1d801e175bd196",
+        "problem_image_1": "0a659468f96fa26304d7ac7622c7bac62c0b1b0b3577b0a1c6ba8e6a075eeada",
+        "explanation_text": "43f7f40851e1829c2872d7cda560b2e026d08b2ae47a75e08c019038853e1c11"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_before_upload_sha256": "e966f8aeb1ddd94da8723c62c5477b98e2e130fc7586653d4b1d801e175bd196",
+        "problem_text_after_upload_sha256": "8a66b4781c676eb5f618f98ccf00732b910379a875173be1f77d5bf027cebd18",
+        "explanation_text_after_upload_sha256": "43f7f40851e1829c2872d7cda560b2e026d08b2ae47a75e08c019038853e1c11"
+      }
+    },
+    "cnf-2027-06-common-14-mismatch": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "삼각방정식의 주기별 실근 개수",
+          "key_elements": [
+            "두 인수에서 얻은 코사인 방정식에 대해 두 번째 우변과 치역의 관계에 따라 a의 범위를 나누고, 각 경우의 주기당 해의 개수를 판별한다.",
+            "주어진 구간이 코사인함수의 b개 주기에 대응하고 두 방정식의 해가 겹치지 않음을 이용하여, 전체 실근 개수의 홀짝성과 15개 조건으로 가능한 경우를 결정한다."
+          ],
+          "mechanism": "a가 2보다 작은 경우, 같은 경우, 큰 경우에 두 번째 방정식의 주기당 해가 각각 0개, 1개, 2개임을 판별한다. 첫 번째 방정식의 주기당 해 2개와 합쳐 전체 해의 개수를 각각 2b, 3b, 4b로 나타내면, 15는 홀수이므로 a=2인 경우만 가능하고 3b=15에서 b=5가 정해진다."
+        }
+      },
+      "input_hashes": {
+        "problem_text": "915fb995ef152bb4783bbd02c33ea4bf33c29afd7edda91f43765827f92040f2",
+        "problem_image_1": "afbf3d1b974a2b2a308e51e44f2963a56dbf469636189ed5e0a5a4883f9295a4",
+        "explanation_text": "2aa3a2f1267867912efb6e3cc99140381d90463969b99aae7936be95e12eb9aa"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_before_upload_sha256": "915fb995ef152bb4783bbd02c33ea4bf33c29afd7edda91f43765827f92040f2",
+        "problem_text_after_upload_sha256": "74908b5017e6333b97c42186a3f7ab5cc39eedecaf3968249e8c598c44587f24",
+        "explanation_text_after_upload_sha256": "2aa3a2f1267867912efb6e3cc99140381d90463969b99aae7936be95e12eb9aa"
+      }
+    },
+    "cnf-2027-06-common-22-mismatch": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "값별 항의 개수에 대한 점화식",
+          "key_elements": [
+            "첨자를 짝수와 5 이상의 두 홀수 유형으로 빠짐없이 중복 없이 분류하여, 값이 t인 항의 개수에 대한 점화식 N_t=N_{t-1}+2N_{t-4}를 세운다.",
+            "첨자를 줄이면 반드시 1 또는 3에 도달한다는 구조와 두 시작항의 값을 이용하여 초기 개수 N_1=N_2=N_3=1, N_4=2를 확정한다."
+          ],
+          "mechanism": "첨자 축소 구조로 작은 값의 항이 생기는 경로와 예외적인 시작항을 확인하여 초기 개수를 정하고, 중복 없는 첨자 분류에서 얻은 개수 점화식으로 N_10까지 순차적으로 계산한다."
+        }
+      },
+      "input_hashes": {
+        "problem_text": "1b5b2b9ca7a8970134ef8195cbe47d6675d14337c72f53f7c140e1306a852938",
+        "problem_image_1": "7f5e921d2871bad6782e143f7e6b13e38815f5e172167c75fc541d5cd2cd0143",
+        "explanation_text": "3edbaa706bf7af08d4d2a95ad76f5f67c3e4ebb09e3b1958d8e081f64cda39ca"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_before_upload_sha256": "1b5b2b9ca7a8970134ef8195cbe47d6675d14337c72f53f7c140e1306a852938",
+        "problem_text_after_upload_sha256": "5b92fb1d2a199eb017f70215dfaf93ffdd31d69c89ae215db5501e76e9ea9ff4",
+        "explanation_text_after_upload_sha256": "3edbaa706bf7af08d4d2a95ad76f5f67c3e4ebb09e3b1958d8e081f64cda39ca"
+      }
+    },
+    "cnf-2027-06-calculus-28-mismatch": {
+      "outcome": "extracted",
+      "human_edited": false,
+      "output": {
+        "status": "OK",
+        "error_code": null,
+        "reason": null,
+        "solution_idea": {
+          "concept": "음함수 미분과 미분계수의 정의",
+          "key_elements": [
+            "교점의 좌표 관계에서 f(t)-{f(t)}^{-1/2}+1=t와 g(t)=t-t^{-1/2}+1을 얻고, 음함수 미분과 직접 미분으로 필요한 도함수 값을 구한다.",
+            "9f'(1)-4g'(1)=0임을 확인하여 주어진 극한을 f'와 g'의 미분계수의 선형결합으로 해석한다."
+          ],
+          "mechanism": "좌표 관계로 얻은 함수식에서 f''(1)과 g''(1)을 구한 뒤, 분자의 상수항이 상쇄됨을 이용해 극한을 9f''(1)-4g''(1)로 바꾸어 계산한다."
+        }
+      },
+      "input_hashes": {
+        "problem_text": "2ea7608efbf6d84f6499192738d405e8c3564f1172f88d0a566d8fda5de2333c",
+        "problem_image_1": "148e16fd141717e855a5d136c1b53c19957036928199016df6dee421d8231fcd",
+        "explanation_text": "81e6a9590086e1d1f0479bc291aa39b2d345b196323fb86454ac5ca0615e4b82"
+      },
+      "evidence": {
+        "reason": "submitted",
+        "problem_images_uploaded": 1,
+        "explanation_images_uploaded": 0,
+        "read_calls": 1,
+        "extraction_calls": 1,
+        "problem_text_before_upload_sha256": "2ea7608efbf6d84f6499192738d405e8c3564f1172f88d0a566d8fda5de2333c",
+        "problem_text_after_upload_sha256": "6fd066778da8a430873747d4ab4461574e4c6d4924b187cbfec6f22d0258a520",
+        "explanation_text_after_upload_sha256": "81e6a9590086e1d1f0479bc291aa39b2d345b196323fb86454ac5ca0615e4b82"
+      }
+    }
+  }
+}
